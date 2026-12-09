@@ -1,6 +1,6 @@
 ---
 name: install-widget
-description: Install, update or uninstall the Claude usage menu bar widget on this Mac (build from source, put it in ~/Applications, start it, optionally open it at login, check the Claude Code login). Use when someone asks to install, set up, update, reinstall or remove the Claude usage widget.
+description: Install, update or uninstall the Claude usage menu bar widget on this Mac (build from source, put it in ~/Applications, start it, optionally open it at login, check the Claude Code login). Use when someone asks to install, set up, update, upgrade, reinstall or remove the Claude usage widget, or the widget says a new version is available.
 ---
 
 # Install the Claude usage widget
@@ -22,7 +22,7 @@ Ask the user whether the widget should open at login (recommended: yes). Don't a
 ./install.sh --open-at-login   # or ./install.sh if they said no
 ```
 
-It checks macOS and Swift, builds, installs `~/Applications/ClaudeUsage.app` (replacing an older copy), removes an old LaunchAgent, turns on Open at login, checks the Claude Code login and starts the app. Lines start with ✓ (done), ! (needs the user) or ✗ (stopped).
+It checks macOS and Swift, builds, installs `~/Applications/ClaudeUsage.app` (replacing an older copy and keeping Open at login on if it was), removes an old LaunchAgent, turns on Open at login, checks the Claude Code login and starts the app. The `Installed …` line names the version. Lines start with ✓ (done), ! (needs the user) or ✗ (stopped).
 
 ## 4. If something fails
 
@@ -37,10 +37,11 @@ It checks macOS and Swift, builds, installs `~/Applications/ClaudeUsage.app` (re
 ## 5. Check that it works
 
 ```sh
+~/Applications/ClaudeUsage.app/Contents/MacOS/ClaudeUsage --version
 ~/Applications/ClaudeUsage.app/Contents/MacOS/ClaudeUsage --dump
 ```
 
-Expect `limit session …%` lines (plan limits), a `today … tok` line and `open at login: on` if it was turned on. A `limits ERROR:` line says what is missing (usually the Claude Code login). Also check it is running: `pgrep -fl ClaudeUsage.app`.
+`--version` prints `Claude usage widget X.Y.Z`. In the dump expect `limit session …%` lines (plan limits), a `today … tok` line, `open at login: on` if it was turned on, and `latest release X.Y.Z: up to date`. A `limits ERROR:` line says what is missing (usually the Claude Code login). Also check it is running: `pgrep -fl ClaudeUsage.app`.
 
 Then tell the user, briefly:
 - the ✳ icon with the session limit in % is in the menu bar; click it for the panel;
@@ -49,8 +50,13 @@ Then tell the user, briefly:
 
 ## Update and uninstall
 
-- Update: `git pull --ff-only && ./install.sh` in the repository folder (settings are kept).
-- Uninstall: `./install.sh --uninstall` (quits it, turns off Open at login, deletes the app).
+The panel shows a "New version" note when a newer release is out; `--dump` says the same (`latest release X.Y.Z: update available`). When the user asks to update:
+
+1. In the repository folder (see step 1 for where it is): `git pull --ff-only`. If it refuses because of local changes, show them `git status` and ask before touching anything.
+2. `./install.sh` (it keeps Open at login as it was and keeps all settings).
+3. Check with `--version` that the new version is installed and with `--dump` that it works; mention what is new from `CHANGELOG.md`.
+
+Uninstall: `./install.sh --uninstall` (quits it, turns off Open at login, deletes the app; settings stay in the `com.jandolecek.claude-usage` defaults domain).
 
 ## Rules
 

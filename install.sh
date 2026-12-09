@@ -50,12 +50,15 @@ ok "Swift: $(swiftc --version 2>&1 | head -1 | sed 's/.*Apple Swift version \([0
 ./build.sh >/dev/null 2>&1 || fail "Build failed. Run ./build.sh to see the compiler output."
 ok "Built ClaudeUsage.app"
 
-# 3. install (replaces an older copy)
+# 3. install (replaces an older copy; an update keeps Open at login on if it was)
+if [[ -x "$APP/Contents/MacOS/ClaudeUsage" ]] && "$APP/Contents/MacOS/ClaudeUsage" --open-at-login status 2>/dev/null | grep -q ": on$"; then
+  LOGIN=1
+fi
 quit_running
 mkdir -p "$DEST"
 rm -rf "$APP"
 cp -R ClaudeUsage.app "$APP"
-ok "Installed $APP"
+ok "Installed $APP ($("$APP/Contents/MacOS/ClaudeUsage" --version))"
 
 # 4. old LaunchAgent from earlier versions would start a second copy
 OLD="$HOME/Library/LaunchAgents/com.jandolecek.claude-usage-widget.plist"

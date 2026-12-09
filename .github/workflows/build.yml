@@ -21,6 +21,14 @@ jobs:
       - name: Build
         run: ./build.sh
 
+      - name: Version matches the source and Info.plist
+        run: |
+          want=$(sed -n 's/^let appVersion = "\(.*\)"$/\1/p' ClaudeUsageWidget.swift)
+          test -n "$want"
+          ClaudeUsage.app/Contents/MacOS/ClaudeUsage --version | grep -qx "Claude usage widget $want"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' ClaudeUsage.app/Contents/Info.plist)" = "$want"
+          grep -q "^## $want " CHANGELOG.md   # every version has a changelog entry
+
       - name: Dump (no Claude Code login here, so plan limits report an error)
         run: ClaudeUsage.app/Contents/MacOS/ClaudeUsage --dump
 
