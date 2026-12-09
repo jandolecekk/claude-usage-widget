@@ -6,7 +6,7 @@ import ServiceManagement
 import Carbon.HIToolbox
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
-let appVersion = "1.1.0"
+let appVersion = "1.1.1"
 let repoSlug = "jandolecekk/claude-usage-widget"
 
 // MARK: - Data
