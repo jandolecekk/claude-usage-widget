@@ -20,10 +20,10 @@ The menu bar icon shows the current 5-hour session limit in % and the number of 
 
 ## Features
 
-- 📊 **Plan limits**: the 5-hour session, the weekly limit and per-model weekly limits, with reset times and a forecast of when you hit the session limit at your current pace.
+- 📊 **Plan limits**: the 5-hour session, the weekly limit and per-model weekly limits, with reset times and a forecast of when you hit them at your current pace (weekly: the pace of the last 24 h), plus a chart of the week so far against an even pace.
 - 📈 **Claude Code today and over 7 days**: tokens (including cache), output tokens, replies and sessions, plus a 7-day sparkline.
 - 🖥️ **Open sessions**: status (working / running a command / waiting), uptime, tokens, RAM, context window fill, cache state, and subagents with their duration, tokens and tool calls.
-- 💡 **Tips**: pace against the session limit, weekly limit ≥ 70 %, context ≥ 70 %, cold cache (idle longer than the cache TTL with a context of 150k+), memory pressure.
+- 💡 **Tips**: pace against the session and weekly limits, weekly limit ≥ 70 %, context ≥ 70 %, cold cache (idle longer than the cache TTL with a context of 150k+), memory pressure.
 - 🧠 **Mac memory**: used / total, app / wired / compressed, swap, pressure, top apps.
 - 🔔 **Notifications** when you approach a limit, a session starts waiting for you, context fills up or memory pressure turns critical ([details](#notifications)).
 - 🪟 **Desktop card**: an optional small glass card for the desktop instead of the menu bar icon.
@@ -75,6 +75,7 @@ ClaudeUsage.app/Contents/MacOS/ClaudeUsage --dump
 <br>
 
 - **Plan limits**: `api.anthropic.com/api/oauth/usage`, the undocumented endpoint that `/usage` in Claude Code uses. The OAuth token is read from the Keychain item `Claude Code-credentials` via `/usr/bin/security`. The widget never stores the token. The access token lives about 8 hours and only the CLI renews it, so when it is about to expire or the API rejects it, the widget runs `claude auth status` in the background (with the desktop app's env token removed) and tries again. The login itself lasts about a month (`loginExpiresAt` in `claude auth status`); after that the panel says so: run `claude` in Terminal and `/login`. The desktop app passes its own token to its sessions and never updates the Keychain item, so it doesn't keep this login alive. When limits can't be fetched, the panel dims the last known numbers and shows when they are from, and the menu bar shows `42%?`.
+- **Limit history** (for the weekly forecast and chart): `~/Library/Application Support/ClaudeUsage/limit-history.json`, 8 days.
 - **Usage stats**: local Claude Code logs in `~/.claude/projects/**/*.jsonl`. The first scan reads the last 7 days of logs (can take a few seconds); after that each refresh reads only the lines added since.
 - **Sessions**: `~/.claude/sessions/<pid>.json` (live PIDs only); subagents from `~/.claude/projects/<cwd>/<session>/subagents/*.jsonl` and `.meta.json`.
 - **Context window**: not stored in the logs. The widget assumes 1M tokens for the 5.x Opus / Fable / Sonnet models (auto-compact was observed at 976k) and 200k for Haiku; see `contextLimit(for:)`. Cache TTL is 1 h when `usage.cache_creation.ephemeral_1h_input_tokens` is present, otherwise 5 min.
@@ -90,6 +91,7 @@ Plan limits refresh every 5 minutes; sessions and memory every 10 seconds. Refre
 <br>
 
 - Session or weekly limit at ≥ 80 % and ≥ 95 % (once per reset window).
+- A weekly limit would run out within 2 days, before its reset, at the current pace (once per week).
 - A session goes from working to waiting.
 - Session context at ≥ 80 % and ≥ 90 % (once per session).
 - Critical memory pressure (at most once an hour).
