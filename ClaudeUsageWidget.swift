@@ -425,6 +425,9 @@ final class UsageStore: ObservableObject {
     // refresh() re-creates error texts in the new language
     @Published var english = Lang.english { didSet { Lang.english = english; refresh() } }
     private var lastStatus: [String: String] = [:]
+    private var busySince: [String: Date] = [:]   // sessionId → when it last started working
+    /// "Waiting for you" only after a longer run: a quick reply you are watching needs no notification.
+    static let finishedNoticeAfter: TimeInterval = 120
 
     func refreshSessions() {
         guard !scanningSessions else { return }
@@ -438,13 +441,19 @@ final class UsageStore: ObservableObject {
         }
     }
 
-    private func sessionAlerts(_ list: [SessionInfo]) {
+    func sessionAlerts(_ list: [SessionInfo], now: Date = Date()) {
         let first = lastStatus.isEmpty
         for s in list {
             let was = lastStatus[s.id]
-            if !first, let was, was != "idle", s.status == "idle" {
-                Notifier.shared.send(title: tr("\(s.name) čeká na tebe", "\(s.name) is waiting for you"),
-                                     body: tr("Session v \(s.folder) dokončila práci.", "Session in \(s.folder) has finished."))
+            if s.status != "idle" {
+                if busySince[s.id] == nil { busySince[s.id] = now }   // working since now (or since we first saw it)
+            } else if let since = busySince.removeValue(forKey: s.id), !first, let was, was != "idle" {
+                let worked = now.timeIntervalSince(since)
+                if worked >= Self.finishedNoticeAfter {
+                    Notifier.shared.send(title: tr("\(s.name) čeká na tebe", "\(s.name) is waiting for you"),
+                                         body: tr("Session v \(s.folder) dokončila práci po \(duration(worked)).",
+                                                  "Session in \(s.folder) finished after \(duration(worked))."))
+                }
             }
             for t in [80.0, 90.0] where s.contextPercent >= t {
                 Notifier.shared.send(key: "ctx-\(s.id)-\(Int(t))",
@@ -456,6 +465,7 @@ final class UsageStore: ObservableObject {
             }
         }
         lastStatus = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0.status) })
+        busySince = busySince.filter { lastStatus[$0.key] != nil }   // closed sessions
     }
 
     private func limitAlerts() {
