@@ -495,12 +495,13 @@ final class UsageStore: ObservableObject {
                            text: f + tr(" – zvolni, nebo dej lehčí úkoly menšímu modelu.", " – slow down or give lighter tasks to a smaller model."),
                            urgent: true))
         }
+        // the ring already says when the week runs out; the tip only when it is under a day away
         if let w = limits.first(where: { $0.id.hasSuffix("weekly_all") }), let hit = limitHit(w), hit != .distantFuture,
-           let f = forecast(w) {
+           hit.timeIntervalSinceNow < 86400, let f = forecast(w) {
             out.append(Tip(id: "week-pace", icon: "calendar.badge.exclamationmark",
                            text: f + tr(" (\(resetText(w.resetsAt))). Uber, nebo přesuň práci na menší model.",
                                         " (\(resetText(w.resetsAt))). Ease off or move work to a smaller model."),
-                           urgent: hit.timeIntervalSinceNow < 86400))
+                           urgent: true))
         } else if let w = limits.first(where: { $0.id.hasSuffix("weekly_all") }), w.percent >= 70 {
             out.append(Tip(id: "week", icon: "calendar", text: tr("Týdenní limit \(Int(w.percent)) % – \(resetText(w.resetsAt)).",
                                                                  "Weekly limit \(Int(w.percent))% – \(resetText(w.resetsAt))."), urgent: w.percent >= 90))
@@ -869,6 +870,16 @@ func limitHit(_ item: LimitItem, now: Date = Date()) -> Date? {
     return hitAt >= reset ? .distantFuture : hitAt
 }
 
+/// One line under a ring or bar: whether this limit lasts until its reset at the current pace.
+/// (text, runs out before the reset)
+func shortForecast(_ item: LimitItem) -> (String, Bool)? {
+    guard let hit = limitHit(item) else { return nil }
+    if hit == .distantFuture { return (tr("tímto tempem vystačí", "lasts at this pace"), false) }
+    if item.kind == "session" { return (tr("dojde v ", "runs out at ") + hit.formatted(date: .omitted, time: .shortened), true) }
+    let f = DateFormatter(); f.locale = Locale(identifier: Lang.english ? "en_US" : "cs_CZ"); f.dateFormat = "EEE H:mm"
+    return (tr("dojde ", "runs out ") + f.string(from: hit), true)
+}
+
 func forecast(_ item: LimitItem) -> String? {
     guard let hit = limitHit(item) else { return nil }
     if hit == .distantFuture { return tr("Tímto tempem vystačíš do resetu", "At this pace you'll last until the reset") }
@@ -890,6 +901,7 @@ func usageColor(_ p: Double) -> Color {
 
 struct Ring: View {
     let item: LimitItem
+    var showForecast = true
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
@@ -905,7 +917,15 @@ struct Ring: View {
             }
             .frame(width: 84, height: 84)
             Text(item.label).font(.system(size: 12, weight: .semibold))
-            Text(resetText(item.resetsAt)).font(.system(size: 10.5)).opacity(0.6)
+            VStack(spacing: 2) {
+                Text(resetText(item.resetsAt)).font(.system(size: 10.5)).opacity(0.6)
+                if showForecast, let (text, short) = shortForecast(item) {
+                    Label(text, systemImage: short ? "exclamationmark.triangle.fill" : "checkmark")
+                        .font(.system(size: 10.5, weight: short ? .semibold : .regular))
+                        .foregroundStyle(short ? AnyShapeStyle(usageColor(90)) : AnyShapeStyle(.primary.opacity(0.6)))
+                        .labelStyle(TightLabel())
+                }
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -949,13 +969,25 @@ struct StaleBanner: View {
     }
 }
 
+struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) { configuration.icon.imageScale(.small); configuration.title }
+    }
+}
+
 struct Bar: View {
     let item: LimitItem
+    var showForecast = true
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(item.label).font(.system(size: 11.5, weight: .medium))
                 Spacer()
+                // bars only speak up when the limit runs out early
+                if showForecast, let (text, short) = shortForecast(item), short {
+                    Label(text, systemImage: "exclamationmark.triangle.fill").labelStyle(TightLabel())
+                        .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(usageColor(90))
+                }
                 Text("\(Int(item.percent)) %").font(.system(size: 11.5, weight: .semibold, design: .rounded))
             }
             GeometryReader { g in
@@ -1437,26 +1469,16 @@ struct WidgetView: View {
                 Text(store.error ?? tr("Načítám…", "Loading…")).font(.system(size: 12)).opacity(0.7)
                     .frame(maxWidth: .infinity, minHeight: 120)
             } else {
-                HStack(spacing: 8) { ForEach(rings) { Ring(item: $0) } }.opacity(store.error == nil ? 1 : 0.4)
+                HStack(spacing: 8) { ForEach(rings) { Ring(item: $0, showForecast: store.error == nil) } }.opacity(store.error == nil ? 1 : 0.4)
                 if let e = store.error {
                     StaleBanner(error: e, updated: store.updated)
-                } else {
-                    if let f = rings.first(where: { $0.id.hasSuffix("session") }).flatMap(forecast) {
-                        Label(f, systemImage: "gauge.with.dots.needle.33percent")
-                            .font(.system(size: 10.5)).opacity(0.7).frame(maxWidth: .infinity)
-                    }
-                    if let week = rings.first(where: { $0.id.hasSuffix("weekly_all") }) {
-                        if let hit = limitHit(week), hit != .distantFuture, let f = forecast(week) {
-                            Label(f, systemImage: "calendar.badge.exclamationmark")
-                                .font(.system(size: 10.5, weight: .medium)).foregroundStyle(usageColor(90)).frame(maxWidth: .infinity)
-                        }
-                        WeekChart(item: week)
-                    }
+                } else if let week = rings.first(where: { $0.id.hasSuffix("weekly_all") }) {
+                    WeekChart(item: week)
                 }
             }
 
             if !bars.isEmpty {
-                VStack(spacing: 10) { ForEach(bars) { Bar(item: $0) } }.opacity(store.error == nil ? 1 : 0.4)
+                VStack(spacing: 10) { ForEach(bars) { Bar(item: $0, showForecast: store.error == nil) } }.opacity(store.error == nil ? 1 : 0.4)
             }
 
             Divider().overlay(Color.primary.opacity(0.2))
