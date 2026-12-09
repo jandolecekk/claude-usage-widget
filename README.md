@@ -7,6 +7,7 @@
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20(Tahoe)-000000?logo=apple&logoColor=white)](#quick-start)
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)](ClaudeUsageWidget.swift)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Build](https://github.com/jandolecekk/claude-usage-widget/actions/workflows/build.yml/badge.svg?branch=clean)](https://github.com/jandolecekk/claude-usage-widget/actions/workflows/build.yml)
 
 <img src="docs/screenshot.png" alt="The Claude usage widget panel under its menu bar icon: session and weekly limit rings with forecasts, the week's progress, Claude Code stats, open sessions and Mac memory" width="436">
 
@@ -148,6 +149,7 @@ Turn them off with the bell in the panel header.
 | `build.sh` | Compiles it with `swiftc` into an ad-hoc signed `ClaudeUsage.app` (notifications need an app bundle) |
 | `install.sh` | Builds, installs to `~/Applications`, starts; `--uninstall` |
 | `.claude/skills/install-widget/SKILL.md` | Install instructions for Claude and other AI assistants |
+| `.github/workflows/build.yml` | CI on every pull request: build, `--dump`, demo, `install.sh`, skill and a check for personal paths |
 
 `@State` doesn't compile without Xcode (the macro plugin is missing), so UI state lives in `UsageStore`.
 
