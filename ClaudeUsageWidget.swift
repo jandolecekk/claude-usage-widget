@@ -418,15 +418,29 @@ final class UsageStore: ObservableObject {
     @Published var loginError: String?
 
     func setLaunchAtLogin(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: "openAtLogin")   // the choice itself (see restoreLoginItem)
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginError = nil
         } catch {
             loginError = error.localizedDescription
         }
+        setLaunchAtLoginState()
+    }
+
+    func setLaunchAtLoginState() {
         let status = SMAppService.mainApp.status
         launchAtLogin = status == .enabled
         loginNeedsApproval = status == .requiresApproval
+    }
+
+    /// The Login Items registration belongs to the bundle ID, not to one copy of the app: unregistering
+    /// any copy (another install's --uninstall, a test build) turns it off for all of them, and replacing
+    /// the app can lose it too. The user's choice is kept in the defaults, so at launch a missing
+    /// registration is put back.
+    static func restoreLoginItem() {
+        guard UserDefaults.standard.bool(forKey: "openAtLogin"), SMAppService.mainApp.status != .enabled else { return }
+        try? SMAppService.mainApp.register()
     }
 
     /// --demo: made-up data for screenshots; nothing is read from this Mac or sent anywhere.
@@ -1767,6 +1781,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if store.demo { store.loadDemo() }
         if CommandLine.arguments.contains("--desktop") { setUpDesktop() } else { setUpMenuBar() }
         if store.demo { return }
+        UsageStore.restoreLoginItem()
+        store.setLaunchAtLoginState()
         Notifier.shared.setUp()
         memBag = store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.syncMemoryWindow() }
@@ -1987,6 +2003,7 @@ struct Main {
         if let i = CommandLine.arguments.firstIndex(of: "--open-at-login") {
             let arg = CommandLine.arguments.dropFirst(i + 1).first ?? "status"
             do {
+                if arg == "on" || arg == "off" { UserDefaults.standard.set(arg == "on", forKey: "openAtLogin") }
                 if arg == "on" { try SMAppService.mainApp.register() }
                 if arg == "off" { try SMAppService.mainApp.unregister() }
             } catch {

@@ -135,7 +135,7 @@ Turn them off with the bell in the panel header.
 
 - **The icon is missing from the menu bar?** On a MacBook with a notch, macOS hides status items that don't fit to the right of the notch, without any warning. The widget asks for a slot near the clock (`NSStatusItem Preferred Position ClaudeUsage` in `com.jandolecek.claude-usage`); ⌘-drag the icon to move it. If it is still hidden, make room by turning off other menu bar items (System Settings → Menu Bar) or by shortening wide ones.
 - **Several displays**: the panel opens under the icon you clicked and is sized to that screen; it scrolls when it is taller. On macOS 26 the status item's own window reports a position on no screen, so the panel hangs from a small invisible window placed where the icon was clicked; ⌃⌥U opens it where you last clicked the icon.
-- **Open at login** points to the app where it is now. Moved or reinstalled it elsewhere? Turn the switch off and on again (or run `./install.sh --open-at-login`).
+- **Open at login** points to the app where it is now. Moved or reinstalled it elsewhere? Turn the switch off and on again (or run `./install.sh --open-at-login`). macOS keeps the setting per bundle ID, so `--uninstall` of any copy turns it off for all copies; the widget remembers your choice and puts the login item back the next time it starts.
 - **⌃⌥U does nothing?** Another app may own the combination; the right-click menu then says so.
 
 </details>

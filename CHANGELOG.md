@@ -2,6 +2,11 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## Unreleased
+
+### Fixed
+- Open at login no longer stays off after another copy's `--uninstall` or a replaced app: the widget remembers the choice and registers again at launch.
+
 ## 1.1.0 — 2026-12-09
 
 ### New
