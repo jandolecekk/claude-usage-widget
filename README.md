@@ -26,6 +26,7 @@ The menu bar icon shows the current 5-hour session limit in % and the number of 
 - 💡 **Tips**: pace against the session and weekly limits, weekly limit ≥ 70 %, context ≥ 70 %, cold cache (idle longer than the cache TTL with a context of 150k+), memory pressure.
 - 🧠 **Mac memory**: used / total, app / wired / compressed, swap, pressure, top apps.
 - 🔔 **Notifications** when you approach a limit, a session starts waiting for you, context fills up or memory pressure turns critical ([details](#notifications)).
+- ⌨️ **Shortcut** ⌃⌥U opens and closes the panel from anywhere (turn it off in the right-click menu).
 - 🪟 **Desktop card**: an optional small glass card for the desktop instead of the menu bar icon.
 
 ## Quick start
