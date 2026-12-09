@@ -12,6 +12,7 @@ enum Lang {
     /// The CZ/EN choice from the panel; until one is made, Czech only for a Czech system language.
     static var english: Bool {
         get {
+            if CommandLine.arguments.contains("--en") { return true }   // this run only, nothing saved (screenshots)
             if let saved = UserDefaults.standard.string(forKey: "language") { return saved == "en" }
             return !(Locale.preferredLanguages.first ?? "en").hasPrefix("cs")
         }
@@ -408,7 +409,11 @@ final class UsageStore: ObservableObject {
         loginNeedsApproval = status == .requiresApproval
     }
 
+    /// --demo: made-up data for screenshots; nothing is read from this Mac or sent anywhere.
+    let demo = CommandLine.arguments.contains("--demo")
+
     func refreshMemory() {
+        if demo { return }
         guard !scanningMem else { return }
         scanningMem = true
         Task.detached {
@@ -436,6 +441,7 @@ final class UsageStore: ObservableObject {
     static let finishedNoticeAfter: TimeInterval = 120
 
     func refreshSessions() {
+        if demo { return }
         guard !scanningSessions else { return }
         scanningSessions = true
         Task.detached {
@@ -542,6 +548,64 @@ final class UsageStore: ObservableObject {
         return out
     }
 
+    func loadDemo() {
+        let now = Date()
+        let weekReset = now.addingTimeInterval(4.6 * 86400)          // ~2.4 days into the week
+        let weekStart = weekReset.addingTimeInterval(-7 * 86400)
+        // busier in working hours, scaled so the last sample meets the current 38 %
+        let hours = Array(stride(from: 0.0, through: now.timeIntervalSince(weekStart) / 3600 - 0.5, by: 1.5))
+        var acc = 0.0
+        let raw = hours.map { h -> Double in acc += (9...19).contains(h.truncatingRemainder(dividingBy: 24)) ? 1 : 0.1; return acc }
+        let week = zip(hours, raw).map { LimitSample(t: weekStart.addingTimeInterval($0 * 3600), p: ($1 / (raw.last ?? 1) * 37).rounded()) }
+        LimitHistory.setDemo(["weekly_all": week])
+        limits = [
+            LimitItem(id: "0-session", kind: "session", model: nil, percent: 27, resetsAt: now.addingTimeInterval(3.4 * 3600), severity: "normal"),
+            LimitItem(id: "1-weekly_all", kind: "weekly_all", model: nil, percent: 38, resetsAt: weekReset, severity: "normal"),
+            LimitItem(id: "2-weekly_scoped", kind: "weekly_scoped", model: "Opus", percent: 21, resetsAt: weekReset, severity: "normal")]
+        plan = "Max 5x"
+        updated = now; error = nil
+
+        var l = LocalStats()
+        l.todayTokens = 84_300_000; l.todayOutput = 412_000; l.todayMessages = 386; l.todaySessions = 4
+        l.daily = [96, 141, 12, 0, 118, 163, 84].map { $0 * 1_000_000 }
+        l.weekTokens = l.daily.reduce(0, +)
+        l.topModel = "Opus 5.5"
+        local = l
+
+        func sub(_ d: String, _ m: String, mins: Double, running: Bool, tok: Int, tools: Int) -> SubagentInfo {
+            SubagentInfo(id: d, description: d, type: "general-purpose", model: m, start: now.addingTimeInterval(-mins * 60),
+                         end: running ? nil : now.addingTimeInterval(-mins * 30), running: running, tokens: tok, toolCalls: tools)
+        }
+        func ses(_ id: String, _ name: String, _ folder: String, _ status: String, up: Double, idle: Double,
+                 ctx: Int, tok: Int, subs: [SubagentInfo] = []) -> SessionInfo {
+            var x = SessionInfo(id: id, pid: Int32(40_000 + abs(id.hashValue % 9_000)), name: name, folder: folder, cwd: "~/code/" + folder, status: status, kind: "",
+                                startedAt: now.addingTimeInterval(-up * 60), updatedAt: now.addingTimeInterval(-idle * 60), subagents: subs)
+            x.context = ContextInfo(tokens: ctx, limit: 1_000_000, model: "claude-opus-5-5", cacheTTL: 3600)
+            local.perSession[id] = tok
+            return x
+        }
+        sessions = [
+            ses("d1", "Checkout redesign", "storefront", "busy", up: 48, idle: 0, ctx: 412_000, tok: 31_400_000,
+                subs: [sub("Audit payment form states", "Sonnet 5.5", mins: 6, running: true, tok: 820_000, tools: 23)]),
+            ses("d2", "Fix flaky e2e tests", "storefront", "shell", up: 22, idle: 0, ctx: 168_000, tok: 9_800_000),
+            ses("d3", "API rate limiter", "gateway", "idle", up: 95, idle: 4, ctx: 286_000, tok: 21_700_000),
+            ses("d4", "Release notes 2.4", "docs", "idle", up: 130, idle: 74, ctx: 92_000, tok: 3_100_000)]
+        openSessions = ["d1"]
+        sessionsOpen = true
+
+        var m = MemStats()
+        let gib: UInt64 = 1 << 30
+        m.total = 32 * gib; m.app = 14 * gib; m.wired = 4 * gib; m.compressed = 3 * gib
+        m.used = m.app + m.wired + m.compressed; m.swap = gib / 2; m.pressure = 1
+        m.apps = [AppMem(id: "Claude Code", bytes: 3 * gib, processes: 31, isClaudeCode: true),
+                  AppMem(id: "Google Chrome", bytes: 5 * gib / 2, processes: 24, isClaudeCode: false),
+                  AppMem(id: "Claude", bytes: 2 * gib, processes: 12, isClaudeCode: false),
+                  AppMem(id: "Slack", bytes: gib, processes: 6, isClaudeCode: false),
+                  AppMem(id: "Xcode", bytes: 900 << 20, processes: 3, isClaudeCode: false)]
+        mem = m
+        memHistory = (0..<90).map { 0.62 + 0.04 * sin(Double($0) / 9) }
+    }
+
     func start() {
         refresh()
         refreshSessions()
@@ -555,6 +619,7 @@ final class UsageStore: ObservableObject {
     }
 
     func refresh() {
+        if demo { return }
         refreshSessions()
         Task.detached {
             let local = LocalScanner.scan()
@@ -843,6 +908,9 @@ enum LimitHistory {
     }()
 
     static func key(_ l: LimitItem) -> String { l.kind + (l.model.map { "-" + $0 } ?? "") }
+
+    /// --demo: replace the history in memory only (the file is never written in demo mode).
+    static func setDemo(_ d: [String: [LimitSample]]) { lock.lock(); data = d; lock.unlock() }
 
     static func record(_ items: [LimitItem], at now: Date = Date()) {
         lock.lock(); defer { lock.unlock() }
@@ -1624,7 +1692,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var host: NSHostingView<WidgetView>!
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        if store.demo { store.loadDemo() }
         if CommandLine.arguments.contains("--desktop") { setUpDesktop() } else { setUpMenuBar() }
+        if store.demo { return }
         Notifier.shared.setUp()
         memBag = store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.syncMemoryWindow() }
