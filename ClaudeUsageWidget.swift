@@ -3,6 +3,7 @@ import AppKit
 import Combine
 import UserNotifications
 import ServiceManagement
+import Carbon.HIToolbox
 
 // MARK: - Data
 
@@ -386,6 +387,11 @@ final class UsageStore: ObservableObject {
     private var scanningMem = false
 
     // Start at login via the system's Login Items (SMAppService), for the app at its current path.
+    @Published var hotKeyOn = UserDefaults.standard.object(forKey: "hotKey") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(hotKeyOn, forKey: "hotKey") }
+    }
+    @Published var hotKeyTaken = false   // another app owns ⌃⌥U
+
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
     @Published var loginError: String?
@@ -1507,6 +1513,11 @@ struct WidgetView: View {
             Button(tr("Obnovit", "Refresh")) { store.refresh() }
             Button(tr("Switch to English", "Přepnout do češtiny")) { store.english.toggle() }
             if popover {
+                Button(store.hotKeyTaken ? tr("Zkratka ⌃⌥U je obsazená jinou aplikací", "Shortcut ⌃⌥U is taken by another app")
+                       : store.hotKeyOn ? tr("Vypnout zkratku ⌃⌥U", "Turn off shortcut ⌃⌥U")
+                       : tr("Zapnout zkratku ⌃⌥U", "Turn on shortcut ⌃⌥U")) {
+                    store.hotKeyOn.toggle()
+                }.disabled(store.hotKeyTaken)
                 Button(store.launchAtLogin ? tr("Nespouštět po přihlášení", "Don't open at login")
                                            : tr("Spouštět po přihlášení", "Open at login")) {
                     store.setLaunchAtLogin(!store.launchAtLogin)
@@ -1520,6 +1531,33 @@ struct WidgetView: View {
 
 // MARK: - App
 
+/// A system-wide shortcut through Carbon's RegisterEventHotKey: no Accessibility permission needed.
+/// nil when another app already owns the combination.
+final class HotKey {
+    private var ref: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private let action: () -> Void
+
+    init?(keyCode: Int, modifiers: Int, action: @escaping () -> Void) {
+        self.action = action
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, me in
+            Unmanaged<HotKey>.fromOpaque(me!).takeUnretainedValue().action()
+            return noErr
+        }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
+        let id = EventHotKeyID(signature: OSType(0x434C5553), id: 1)   // 'CLUS'
+        guard RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref) == noErr else {
+            if let handler { RemoveEventHandler(handler) }
+            return nil
+        }
+    }
+
+    deinit {
+        if let ref { UnregisterEventHotKey(ref) }
+        if let handler { RemoveEventHandler(handler) }
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let store = UsageStore()
@@ -1532,6 +1570,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// when it resizes (expanding sessions) AppKit re-anchors it to that frame and pushes it to a
     /// screen edge. A window of our own stays where the icon was clicked.
     var anchor: NSWindow?
+    var hotKey: HotKey?
+    /// Where the icon was the last time a click opened the panel; the shortcut opens it there.
+    var lastIconRect: NSRect? {
+        get { UserDefaults.standard.string(forKey: "lastIconRect").map(NSRectFromString) }
+        set { UserDefaults.standard.set(newValue.map(NSStringFromRect), forKey: "lastIconRect") }
+    }
     // desktop memory card
     var memWindow: NSWindow?
     var memHost: NSHostingView<MemoryWidget>?
@@ -1573,17 +1617,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         updateStatusTitle()
         bag = store.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.updateStatusTitle() }
+            DispatchQueue.main.async { self?.updateStatusTitle(); self?.syncHotKey() }
+        }
+        syncHotKey()
+    }
+
+    /// ⌃⌥U opens and closes the panel; switched in the right-click menu.
+    func syncHotKey() {
+        if store.hotKeyOn, hotKey == nil {
+            hotKey = HotKey(keyCode: kVK_ANSI_U, modifiers: controlKey | optionKey) { [weak self] in
+                NSApp.activate(ignoringOtherApps: true)
+                self?.showOrHidePopover(fromKeyboard: true)
+            }
+            if store.hotKeyTaken != (hotKey == nil) { store.hotKeyTaken = hotKey == nil }
+        } else if !store.hotKeyOn, hotKey != nil {
+            hotKey = nil
         }
     }
 
-    @objc func togglePopover() {
+    @objc func togglePopover() { showOrHidePopover(fromKeyboard: false) }
+
+    func showOrHidePopover(fromKeyboard: Bool) {
         guard let button = statusItem.button else { return }
         if popover.isShown {
             popover.performClose(nil)
         } else {
             store.refreshSessions()
-            let rect = iconRect(button)
+            let rect: NSRect
+            if fromKeyboard {
+                rect = lastIconRect ?? fallbackIconRect(button)
+            } else {
+                rect = iconRect(button)
+                lastIconRect = rect
+            }
             let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: rect.midX, y: rect.midY)) } ?? NSScreen.main
             // visibleFrame already excludes the menu bar; leave room for the popover arrow and a margin
             if let screen { store.popoverMaxHeight = screen.visibleFrame.height - 50 }
@@ -1606,6 +1672,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let s = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) else { return NSRect(origin: mouse, size: .zero) }
         let top = s.frame.maxY, bottom = min(s.visibleFrame.maxY, top - 24)
         return NSRect(x: mouse.x - 12, y: bottom, width: 24, height: top - bottom)
+    }
+
+    /// Before the first click: the button's frame when it is on a screen, else near the clock on the
+    /// screen with the menu bar (the slot the widget asks for).
+    func fallbackIconRect(_ button: NSStatusBarButton) -> NSRect {
+        if let bw = button.window, bw.screen != nil { return bw.convertToScreen(button.convert(button.bounds, to: nil)) }
+        let s = NSScreen.screens.first ?? NSScreen.main!
+        let top = s.frame.maxY, bottom = min(s.visibleFrame.maxY, top - 24)
+        return NSRect(x: s.frame.maxX - 300, y: bottom, width: 24, height: top - bottom)
     }
 
     func makeAnchor() -> NSWindow {
@@ -1751,6 +1826,7 @@ struct Main {
             print("today \(compact(local.todayTokens)) tok, week \(compact(local.weekTokens))")
             let login: [SMAppService.Status: String] = [.enabled: "on", .notRegistered: "off", .requiresApproval: "needs approval in Settings", .notFound: "off (never registered)"]
             print("open at login: \(login[SMAppService.mainApp.status] ?? "?")")
+            print("shortcut ⌃⌥U: " + (HotKey(keyCode: kVK_ANSI_U, modifiers: controlKey | optionKey) {} != nil ? "registers" : "can't be registered (another app holds it)"))
             let m = MemScanner.scan()
             print("mem used \(gb(m.used))/\(gb(m.total)) app \(gb(m.app)) wired \(gb(m.wired)) compr \(gb(m.compressed)) swap \(gb(m.swap)) pressure \(m.pressure) unreadable \(m.unreadable)")
             for a in m.apps.prefix(10) { print("  \(gb(a.bytes))\t\(a.processes)x\t\(a.id)") }
