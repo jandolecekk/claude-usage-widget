@@ -7,8 +7,12 @@ import UserNotifications
 
 /// UI language: Czech by default, English via the CZ/EN switch in the panel (persisted).
 enum Lang {
+    /// The CZ/EN choice from the panel; until one is made, Czech only for a Czech system language.
     static var english: Bool {
-        get { UserDefaults.standard.string(forKey: "language") == "en" }
+        get {
+            if let saved = UserDefaults.standard.string(forKey: "language") { return saved == "en" }
+            return !(Locale.preferredLanguages.first ?? "en").hasPrefix("cs")
+        }
         set { UserDefaults.standard.set(newValue ? "en" : "cs", forKey: "language") }
     }
 }
