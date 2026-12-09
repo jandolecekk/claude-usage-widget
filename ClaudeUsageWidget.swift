@@ -5,9 +5,13 @@ import UserNotifications
 import ServiceManagement
 import Carbon.HIToolbox
 
+/// The released version (also written into Info.plist by build.sh) and where releases live.
+let appVersion = "1.1.0"
+let repoSlug = "jandolecekk/claude-usage-widget"
+
 // MARK: - Data
 
-/// UI language: Czech by default, English via the CZ/EN switch in the panel (persisted).
+/// UI language: the system's until the CZ/EN switch in the panel is used (persisted).
 enum Lang {
     /// The CZ/EN choice from the panel; until one is made, Czech only for a Czech system language.
     static var english: Bool {
@@ -1631,6 +1635,7 @@ struct WidgetView: View {
                 }
             }
             Divider()
+            Text("Claude usage widget \(appVersion)")
             Button(tr("Ukončit widget", "Quit widget")) { NSApp.terminate(nil) }
         }
     }
@@ -1910,6 +1915,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 @main
 struct Main {
     @MainActor static func main() {
+        if CommandLine.arguments.contains("--version") { print("Claude usage widget \(appVersion)"); return }
         // --open-at-login on|off|status: the panel's Open at login switch, for scripts (install.sh)
         if let i = CommandLine.arguments.firstIndex(of: "--open-at-login") {
             let arg = CommandLine.arguments.dropFirst(i + 1).first ?? "status"
@@ -1935,6 +1941,7 @@ struct Main {
             print("today \(compact(local.todayTokens)) tok, week \(compact(local.weekTokens))")
             let login: [SMAppService.Status: String] = [.enabled: "on", .notRegistered: "off", .requiresApproval: "needs approval in Settings", .notFound: "off (never registered)"]
             print("open at login: \(login[SMAppService.mainApp.status] ?? "?")")
+            print("version \(appVersion)")
             print("shortcut ⌃⌥U: " + (HotKey(keyCode: kVK_ANSI_U, modifiers: controlKey | optionKey) {} != nil ? "registers" : "can't be registered (another app holds it)"))
             let m = MemScanner.scan()
             print("mem used \(gb(m.used))/\(gb(m.total)) app \(gb(m.app)) wired \(gb(m.wired)) compr \(gb(m.compressed)) swap \(gb(m.swap)) pressure \(m.pressure) unreadable \(m.unreadable)")
