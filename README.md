@@ -92,7 +92,7 @@ Plan limits refresh every 5 minutes; sessions and memory every 10 seconds. Refre
 
 - Session or weekly limit at ≥ 80 % and ≥ 95 % (once per reset window).
 - A weekly limit would run out within 2 days, before its reset, at the current pace (once per week).
-- A session goes from working to waiting.
+- A session goes from working to waiting after working for at least 2 minutes (short replies you are watching stay quiet).
 - Session context at ≥ 80 % and ≥ 90 % (once per session).
 - Critical memory pressure (at most once an hour).
 
