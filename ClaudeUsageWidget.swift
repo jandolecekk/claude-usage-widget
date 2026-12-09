@@ -459,6 +459,13 @@ final class UsageStore: ObservableObject {
     }
 
     private func limitAlerts() {
+        for l in limits where l.kind != "session" {
+            guard let hit = limitHit(l), hit != .distantFuture, hit.timeIntervalSinceNow < 2 * 86400, let f = forecast(l) else { continue }
+            let stamp = Int(l.resetsAt?.timeIntervalSince1970 ?? 0) / 3600
+            Notifier.shared.send(key: "pace-\(l.id)-\(stamp)",
+                                 title: tr("Týdenní limit dojde před resetem", "Weekly limit will run out before the reset"),
+                                 body: f + " · " + resetText(l.resetsAt) + ".")
+        }
         for l in limits where l.id.hasSuffix("session") || l.id.hasSuffix("weekly_all") {
             let stamp = Int(l.resetsAt?.timeIntervalSince1970 ?? 0) / 3600
             for t in [80.0, 95.0] where l.percent >= t {
@@ -478,7 +485,13 @@ final class UsageStore: ObservableObject {
                            text: f + tr(" – zvolni, nebo dej lehčí úkoly menšímu modelu.", " – slow down or give lighter tasks to a smaller model."),
                            urgent: true))
         }
-        if let w = limits.first(where: { $0.id.hasSuffix("weekly_all") }), w.percent >= 70 {
+        if let w = limits.first(where: { $0.id.hasSuffix("weekly_all") }), let hit = limitHit(w), hit != .distantFuture,
+           let f = forecast(w) {
+            out.append(Tip(id: "week-pace", icon: "calendar.badge.exclamationmark",
+                           text: f + tr(" (\(resetText(w.resetsAt))). Uber, nebo přesuň práci na menší model.",
+                                        " (\(resetText(w.resetsAt))). Ease off or move work to a smaller model."),
+                           urgent: hit.timeIntervalSinceNow < 86400))
+        } else if let w = limits.first(where: { $0.id.hasSuffix("weekly_all") }), w.percent >= 70 {
             out.append(Tip(id: "week", icon: "calendar", text: tr("Týdenní limit \(Int(w.percent)) % – \(resetText(w.resetsAt)).",
                                                                  "Weekly limit \(Int(w.percent))% – \(resetText(w.resetsAt))."), urgent: w.percent >= 90))
         }
@@ -960,6 +973,42 @@ struct Sparkline: View {
     }
 }
 
+/// The weekly limit since its last reset against an even pace (dashed: 100 % exactly at the reset).
+struct WeekChart: View {
+    let item: LimitItem
+    var body: some View {
+        let samples = LimitHistory.window(item)
+        if let reset = item.resetsAt, samples.count >= 2 {
+            let span = windowLength(item)
+            let start = reset.addingTimeInterval(-span)
+            let points = samples.map { ($0.t, $0.p) } + [(Date(), item.percent)]
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(tr("Týden – průběh", "Week – progress")).font(.system(size: 10, weight: .medium)).opacity(0.6)
+                    Spacer()
+                    Text(tr("- - rovnoměrné tempo", "- - even pace")).font(.system(size: 9.5)).opacity(0.45)
+                }
+                GeometryReader { g in
+                    let w = g.size.width, h = g.size.height
+                    let at = { (t: Date, p: Double) in
+                        CGPoint(x: w * CGFloat(min(max(t.timeIntervalSince(start) / span, 0), 1)), y: h * CGFloat(1 - min(p, 100) / 100))
+                    }
+                    ZStack {
+                        Path { p in for d in 1..<7 { let x = w * CGFloat(d) / 7; p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: h)) } }
+                            .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                        Path { p in p.move(to: CGPoint(x: 0, y: h)); p.addLine(to: CGPoint(x: w, y: 0)) }
+                            .stroke(Color.primary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        Path { p in
+                            p.move(to: at(points[0].0, points[0].1))
+                            for (t, v) in points.dropFirst() { p.addLine(to: at(t, v)) }
+                        }.stroke(usageColor(item.percent).gradient, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    }
+                }.frame(height: 40)
+            }
+        }
+    }
+}
+
 struct Stat: View {
     let value: String, label: String
     var body: some View {
@@ -1381,9 +1430,18 @@ struct WidgetView: View {
                 HStack(spacing: 8) { ForEach(rings) { Ring(item: $0) } }.opacity(store.error == nil ? 1 : 0.4)
                 if let e = store.error {
                     StaleBanner(error: e, updated: store.updated)
-                } else if let f = rings.first(where: { $0.id.hasSuffix("session") }).flatMap(forecast) {
-                    Label(f, systemImage: "gauge.with.dots.needle.33percent")
-                        .font(.system(size: 10.5)).opacity(0.7).frame(maxWidth: .infinity)
+                } else {
+                    if let f = rings.first(where: { $0.id.hasSuffix("session") }).flatMap(forecast) {
+                        Label(f, systemImage: "gauge.with.dots.needle.33percent")
+                            .font(.system(size: 10.5)).opacity(0.7).frame(maxWidth: .infinity)
+                    }
+                    if let week = rings.first(where: { $0.id.hasSuffix("weekly_all") }) {
+                        if let hit = limitHit(week), hit != .distantFuture, let f = forecast(week) {
+                            Label(f, systemImage: "calendar.badge.exclamationmark")
+                                .font(.system(size: 10.5, weight: .medium)).foregroundStyle(usageColor(90)).frame(maxWidth: .infinity)
+                        }
+                        WeekChart(item: week)
+                    }
                 }
             }
 
@@ -1689,7 +1747,7 @@ struct Main {
             let done = DispatchSemaphore(value: 0)
             Task.detached {
                 switch await RemoteUsage.fetch() {
-                case .success(let r): for l in r.limits { print("limit \(l.kind)\t\(l.model ?? "-")\t\(Int(l.percent))%") }
+                case .success(let r): for l in r.limits { print("limit \(l.kind)\t\(l.model ?? "-")\t\(Int(l.percent))%\t\(forecast(l) ?? "no forecast yet")\t\(LimitHistory.window(l).count) samples") }
                 case .failure(let e): print("limits ERROR: \(e.message)")
                 }
                 done.signal()
