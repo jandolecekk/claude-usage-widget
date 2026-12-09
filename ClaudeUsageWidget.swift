@@ -633,41 +633,60 @@ enum RemoteUsage {
     }
 }
 
+/// Claude Code usage from the local logs (~/.claude/projects/**/*.jsonl). The logs only grow, so each
+/// file is read on from where the previous scan stopped: a refresh parses just the new lines instead of
+/// the whole week (hundreds of MB, seconds of CPU). Parsed replies are kept per file for 7 days.
 enum LocalScanner {
+    struct Entry {
+        let key: String          // requestId + message id; the same reply can be logged more than once
+        let date: Date
+        let session: String?, model: String?
+        let total: Int, output: Int
+    }
+    struct FileState { var offset: UInt64 = 0; var entries: [Entry] = [] }
+
+    nonisolated(unsafe) private static var files: [String: FileState] = [:]
+    private static let lock = NSLock()   // the timer and a manual refresh can scan at the same time
+
     static func scan() -> LocalStats {
-        var s = LocalStats()
+        lock.lock(); defer { lock.unlock() }
         let fm = FileManager.default
         let root = fm.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         guard let weekStart = cal.date(byAdding: .day, value: -6, to: today),
-              let en = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) else { return s }
+              let en = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]) else { return LocalStats() }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var seen = Set<String>(), sessions = Set<String>(), models: [String: Int] = [:]
 
+        var order: [String] = []   // enumeration order, so duplicates resolve as they always did
         for case let url as URL in en where url.pathExtension == "jsonl" {
-            guard let m = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                  m >= weekStart, let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
-            text.enumerateLines { line, _ in
-                guard line.contains("\"type\":\"assistant\""), line.contains("\"usage\""),
-                      let d = line.data(using: .utf8),
-                      let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                      let ts = o["timestamp"] as? String, let date = iso.date(from: ts), date >= weekStart,
-                      let msg = o["message"] as? [String: Any], let u = msg["usage"] as? [String: Any] else { return }
-                let key = (o["requestId"] as? String ?? "") + (msg["id"] as? String ?? "")
-                if !key.isEmpty { if seen.contains(key) { return }; seen.insert(key) }
-                func n(_ k: String) -> Int { (u[k] as? NSNumber)?.intValue ?? 0 }
-                let out = n("output_tokens")
-                let total = n("input_tokens") + out + n("cache_creation_input_tokens") + n("cache_read_input_tokens")
-                let day = cal.dateComponents([.day], from: weekStart, to: cal.startOfDay(for: date)).day ?? 0
-                if (0..<7).contains(day) { s.daily[day] += total }
-                s.weekTokens += total
-                if let sid = o["sessionId"] as? String { s.perSession[sid, default: 0] += total }
-                if date >= today {
-                    s.todayTokens += total; s.todayOutput += out; s.todayMessages += 1
-                    if let sid = o["sessionId"] as? String { sessions.insert(sid) }
-                    if let model = msg["model"] as? String { models[model, default: 0] += total }
+            guard let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+                  let m = v.contentModificationDate, m >= weekStart else { continue }
+            let size = UInt64(v.fileSize ?? 0)
+            var st = files[url.path] ?? FileState()
+            if size < st.offset { st = FileState() }   // shorter than before: rewritten, read it again
+            if size > st.offset { read(url, into: &st, iso: iso) }
+            st.entries.removeAll { $0.date < weekStart }
+            files[url.path] = st
+            order.append(url.path)
+        }
+        let live = Set(order)
+        files = files.filter { live.contains($0.key) }
+
+        var s = LocalStats()
+        var seen = Set<String>(), sessions = Set<String>(), models: [String: Int] = [:]
+        for path in order {
+            for e in files[path]?.entries ?? [] {
+                if !e.key.isEmpty, !seen.insert(e.key).inserted { continue }
+                let day = cal.dateComponents([.day], from: weekStart, to: cal.startOfDay(for: e.date)).day ?? 0
+                if (0..<7).contains(day) { s.daily[day] += e.total }
+                s.weekTokens += e.total
+                if let sid = e.session { s.perSession[sid, default: 0] += e.total }
+                if e.date >= today {
+                    s.todayTokens += e.total; s.todayOutput += e.output; s.todayMessages += 1
+                    if let sid = e.session { sessions.insert(sid) }
+                    if let model = e.model { models[model, default: 0] += e.total }
                 }
             }
         }
@@ -676,6 +695,33 @@ enum LocalScanner {
             s.topModel = prettyModel(top)
         }
         return s
+    }
+
+    /// Parses the complete lines after `st.offset` and moves the offset past them. A last line without
+    /// a newline is still being written and waits for the next scan.
+    private static func read(_ url: URL, into st: inout FileState, iso: ISO8601DateFormatter) {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? h.close() }
+        guard (try? h.seek(toOffset: st.offset)) != nil, let data = try? h.readToEnd(),
+              let lastNewline = data.lastIndex(of: 0x0A) else { return }
+        let chunk = data[data.startIndex...lastNewline]
+        st.offset += UInt64(chunk.count)
+        guard let text = String(data: chunk, encoding: .utf8) else { return }
+        var parsed: [Entry] = []
+        text.enumerateLines { line, _ in
+            guard line.contains("\"type\":\"assistant\""), line.contains("\"usage\""),
+                  let d = line.data(using: .utf8),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let ts = o["timestamp"] as? String, let date = iso.date(from: ts),
+                  let msg = o["message"] as? [String: Any], let u = msg["usage"] as? [String: Any] else { return }
+            func n(_ k: String) -> Int { (u[k] as? NSNumber)?.intValue ?? 0 }
+            let out = n("output_tokens")
+            parsed.append(Entry(key: (o["requestId"] as? String ?? "") + (msg["id"] as? String ?? ""),
+                                    date: date, session: o["sessionId"] as? String, model: msg["model"] as? String,
+                                    total: n("input_tokens") + out + n("cache_creation_input_tokens") + n("cache_read_input_tokens"),
+                                    output: out))
+        }
+        st.entries += parsed
     }
 }
 
