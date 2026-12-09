@@ -39,12 +39,10 @@ cd claude-usage-widget
 open ClaudeUsage.app
 ```
 
-Start at login (run from this folder; `sed` fills in where the app lives):
+Start at login: turn on **Open at login** at the bottom of the panel (or right-click the panel). It uses macOS Login Items, so it also shows up in System Settings → General → Login Items. Keep `ClaudeUsage.app` where it is: the login item points to that path.
 
-```sh
-sed "s|__APP_DIR__|$PWD|" com.jandolecek.claude-usage-widget.plist > ~/Library/LaunchAgents/com.jandolecek.claude-usage-widget.plist
-launchctl load ~/Library/LaunchAgents/com.jandolecek.claude-usage-widget.plist
-```
+> Set it up with the LaunchAgent from an older version? Remove that one so the widget doesn't start twice:
+> `launchctl unload ~/Library/LaunchAgents/com.jandolecek.claude-usage-widget.plist && rm ~/Library/LaunchAgents/com.jandolecek.claude-usage-widget.plist`
 
 Quit with the power button in the panel (desktop mode: right-click → *Quit widget*).
 
