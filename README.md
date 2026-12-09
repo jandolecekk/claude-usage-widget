@@ -58,7 +58,7 @@ Quit with the power button in the panel (desktop mode: right-click → *Quit wid
 <br>
 
 - `--desktop`: a floating glass card on the desktop instead of the menu bar icon. Drag to move; the position is remembered.
-- `--dump`: print what the widget sees (sessions, usage, memory) to the terminal, for debugging.
+- `--dump`: print what the widget sees (sessions, usage, memory, plan limits or the error) to the terminal, for debugging.
 
 ```sh
 ClaudeUsage.app/Contents/MacOS/ClaudeUsage --desktop
@@ -72,7 +72,7 @@ ClaudeUsage.app/Contents/MacOS/ClaudeUsage --dump
 
 <br>
 
-- **Plan limits**: `api.anthropic.com/api/oauth/usage`, the undocumented endpoint that `/usage` in Claude Code uses. The OAuth token is read from the Keychain item `Claude Code-credentials` via `/usr/bin/security`. The widget never refreshes or stores the token; if it has expired, open Claude Code.
+- **Plan limits**: `api.anthropic.com/api/oauth/usage`, the undocumented endpoint that `/usage` in Claude Code uses. The OAuth token is read from the Keychain item `Claude Code-credentials` via `/usr/bin/security`. The widget never stores the token. The access token lives about 8 hours and only the CLI renews it, so when it is about to expire or the API rejects it, the widget runs `claude auth status` in the background (with the desktop app's env token removed) and tries again. The login itself lasts about a month (`loginExpiresAt` in `claude auth status`); after that the panel says so: run `claude` in Terminal and `/login`. The desktop app passes its own token to its sessions and never updates the Keychain item, so it doesn't keep this login alive. When limits can't be fetched, the panel dims the last known numbers and shows when they are from, and the menu bar shows `42%?`.
 - **Usage stats**: local Claude Code logs in `~/.claude/projects/**/*.jsonl`.
 - **Sessions**: `~/.claude/sessions/<pid>.json` (live PIDs only); subagents from `~/.claude/projects/<cwd>/<session>/subagents/*.jsonl` and `.meta.json`.
 - **Context window**: not stored in the logs. The widget assumes 1M tokens for the 5.x Opus / Fable / Sonnet models (auto-compact was observed at 976k) and 200k for Haiku; see `contextLimit(for:)`. Cache TTL is 1 h when `usage.cache_creation.ephemeral_1h_input_tokens` is present, otherwise 5 min.
@@ -102,7 +102,7 @@ Turn them off with the bell in the panel header.
 <br>
 
 - **The icon is missing from the menu bar?** On a MacBook with a notch, macOS hides status items that don't fit to the right of the notch, without any warning. The widget asks for a slot near the clock (`NSStatusItem Preferred Position ClaudeUsage` in `com.jandolecek.claude-usage`); ⌘-drag the icon to move it. If it is still hidden, make room by turning off other menu bar items (System Settings → Menu Bar) or by shortening wide ones.
-- The panel scrolls when it is taller than the screen.
+- The panel scrolls when it is taller than the screen the menu bar icon is on (with several displays it is sized to that screen, not to the one with the active window).
 - `@State` doesn't compile without Xcode (the macro plugin is missing), so UI state lives in `UsageStore`.
 
 </details>

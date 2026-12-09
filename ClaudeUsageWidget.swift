@@ -371,6 +371,10 @@ final class UsageStore: ObservableObject {
     @Published var memHistory: [Double] = []   // used fraction, one sample per 10 s
     @Published var memOpen = false
     @Published var panelHeight: CGFloat = 600   // measured popover content height (scrolls past the screen)
+    /// Tallest the popover may be on the screen that holds the menu bar icon (set on every open).
+    /// NSScreen.main is the screen of the key window, which can be another display: the popover then
+    /// outgrows the icon's screen and AppKit moves it elsewhere.
+    @Published var popoverMaxHeight: CGFloat = 700
     @Published var memDesktop = UserDefaults.standard.object(forKey: "memDesktop") as? Bool ?? true {
         didSet { UserDefaults.standard.set(memDesktop, forKey: "memDesktop") }
     }
@@ -518,7 +522,10 @@ final class UsageStore: ObservableObject {
     }
 }
 
-struct WidgetError: Error { let message: String }
+struct WidgetError: Error {
+    let message: String
+    var tokenStale = false   // the CLI can fix it by refreshing its token (expired / rejected)
+}
 
 enum RemoteUsage {
     struct Result { let limits: [LimitItem]; let plan: String }
@@ -543,12 +550,53 @@ enum RemoteUsage {
         return s
     }
 
+    /// The access token lives ~8 h; Claude Code refreshes it only when the CLI runs, and the desktop app
+    /// doesn't touch the Keychain item. So when the token is (nearly) expired or rejected, let the CLI
+    /// refresh it (`claude auth status`) and try once more. The widget itself never stores a token.
     static func fetch() async -> Swift.Result<Result, WidgetError> {
-        guard let c = credentials(), let token = c["accessToken"] as? String else {
-            return .failure(WidgetError(message: tr("Nenalezen login Claude Code", "Claude Code login not found")))
+        let first = await fetchOnce()
+        guard case .failure(let e) = first, e.tokenStale, refreshTokenViaCLI() else { return first }
+        return await fetchOnce()
+    }
+
+    nonisolated(unsafe) private static var lastCLIRefresh = Date.distantPast
+
+    /// Runs `claude auth status` with the desktop app's env token removed, so the CLI uses (and refreshes)
+    /// its Keychain login. At most once per 10 minutes. Returns false when it didn't run.
+    static func refreshTokenViaCLI() -> Bool {
+        guard Date().timeIntervalSince(lastCLIRefresh) > 600 else { return false }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        guard let bin = [home.appendingPathComponent(".local/bin/claude").path, "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+            .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return false }
+        lastCLIRefresh = Date()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: bin)
+        p.arguments = ["auth", "status"]
+        p.currentDirectoryURL = home
+        p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CLAUDE_CODE_") && !$0.key.hasPrefix("ANTHROPIC_") }
+        p.standardOutput = Pipe(); p.standardError = Pipe(); p.standardInput = FileHandle.nullDevice
+        do { try p.run() } catch { return false }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30) { if p.isRunning { p.terminate() } }
+        p.waitUntilExit()
+        return true
+    }
+
+    static func fetchOnce() async -> Swift.Result<Result, WidgetError> {
+        let relogin = tr("v Terminálu spusť claude a dej /login", "run claude in Terminal and /login")
+        guard let c = credentials() else {
+            return .failure(WidgetError(message: tr("Nenalezen login Claude Code – ", "Claude Code login not found – ") + relogin))
         }
-        if let exp = c["expiresAt"] as? Double, exp / 1000 < Date().timeIntervalSince1970 {
-            return .failure(WidgetError(message: tr("Token vypršel – otevři Claude Code", "Token expired – open Claude Code")))
+        // The desktop app passes its own token to its sessions and doesn't touch the Keychain item,
+        // so the CLI login there can end (loginEnded, empty token) while Claude Code keeps working.
+        guard let token = c["accessToken"] as? String, !token.isEmpty, c["loginEnded"] == nil else {
+            return .failure(WidgetError(message: tr("Login Claude Code CLI skončil – ", "Claude Code CLI login ended – ") + relogin))
+        }
+        // refresh a little ahead of expiry, so the next 5-minute tick doesn't hit a dead token
+        if let exp = c["expiresAt"] as? Double, exp > 0, exp / 1000 < Date().timeIntervalSince1970 + 300 {
+            if exp / 1000 < Date().timeIntervalSince1970 {
+                return .failure(WidgetError(message: tr("Token vypršel – ", "Token expired – ") + relogin, tokenStale: true))
+            }
+            _ = refreshTokenViaCLI()   // still valid for a few minutes: use it now, the CLI renews it
         }
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -556,6 +604,9 @@ enum RemoteUsage {
         req.timeoutInterval = 15
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
+            if (resp as? HTTPURLResponse)?.statusCode == 401 {
+                return .failure(WidgetError(message: tr("Token odmítnut (401) – ", "Token rejected (401) – ") + relogin, tokenStale: true))
+            }
             guard (resp as? HTTPURLResponse)?.statusCode == 200,
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let arr = json["limits"] as? [[String: Any]] else {
@@ -705,6 +756,25 @@ struct Ring: View {
             Text(resetText(item.resetsAt)).font(.system(size: 10.5)).opacity(0.6)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Shown when the last fetch failed: the numbers above are from `updated`, not now.
+struct StaleBanner: View {
+    let error: String
+    let updated: Date?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(updated.map { tr("Limity jsou z ", "Limits are from ") + $0.formatted(date: .abbreviated, time: .shortened) }
+                    ?? tr("Limity nejsou aktuální", "Limits are out of date"),
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 11, weight: .semibold))
+            Text(error).font(.system(size: 10.5)).opacity(0.85).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(.orange)
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -1113,7 +1183,7 @@ struct WidgetView: View {
     /// in the store because @State needs the macro plugin (Xcode).
     var body: some View {
         if popover {
-            let maxH = (NSScreen.main?.visibleFrame.height ?? 800) - 40
+            let maxH = store.popoverMaxHeight
             ScrollView(.vertical) {
                 panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                     if abs(store.panelHeight - h) > 0.5 { store.panelHeight = h }
@@ -1160,15 +1230,17 @@ struct WidgetView: View {
                 Text(store.error ?? tr("Načítám…", "Loading…")).font(.system(size: 12)).opacity(0.7)
                     .frame(maxWidth: .infinity, minHeight: 120)
             } else {
-                HStack(spacing: 8) { ForEach(rings) { Ring(item: $0) } }
-                if let f = rings.first(where: { $0.id.hasSuffix("session") }).flatMap(forecast) {
+                HStack(spacing: 8) { ForEach(rings) { Ring(item: $0) } }.opacity(store.error == nil ? 1 : 0.4)
+                if let e = store.error {
+                    StaleBanner(error: e, updated: store.updated)
+                } else if let f = rings.first(where: { $0.id.hasSuffix("session") }).flatMap(forecast) {
                     Label(f, systemImage: "gauge.with.dots.needle.33percent")
                         .font(.system(size: 10.5)).opacity(0.7).frame(maxWidth: .infinity)
                 }
             }
 
             if !bars.isEmpty {
-                VStack(spacing: 10) { ForEach(bars) { Bar(item: $0) } }
+                VStack(spacing: 10) { ForEach(bars) { Bar(item: $0) } }.opacity(store.error == nil ? 1 : 0.4)
             }
 
             Divider().overlay(Color.primary.opacity(0.2))
@@ -1281,6 +1353,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.performClose(nil)
         } else {
             store.refreshSessions()
+            // visibleFrame already excludes the menu bar; leave room for the popover arrow and a margin
+            if let screen = button.window?.screen ?? NSScreen.main {
+                store.popoverMaxHeight = screen.visibleFrame.height - 50
+            }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }
@@ -1293,9 +1369,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let busy = store.sessions.filter { $0.status != "idle" }.count
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
         let title = NSMutableAttributedString()
-        let pct = session.map { "\(Int($0.percent))%" } ?? "–"
+        let stale = store.error != nil
+        let pct = (session.map { "\(Int($0.percent))%" } ?? "–") + (stale ? "?" : "")
         var pctColor = NSColor.labelColor
-        if let p = session?.percent, p >= 70 { pctColor = NSColor(usageColor(p)) }
+        if stale { pctColor = .tertiaryLabelColor }
+        else if let p = session?.percent, p >= 70 { pctColor = NSColor(usageColor(p)) }
         title.append(NSAttributedString(string: " " + pct, attributes: [.font: font, .foregroundColor: pctColor]))
         if store.mem.pressure >= 2 {
             title.append(NSAttributedString(string: " ▲", attributes: [.font: NSFont.systemFont(ofSize: 8),
@@ -1401,6 +1479,15 @@ struct Main {
             let m = MemScanner.scan()
             print("mem used \(gb(m.used))/\(gb(m.total)) app \(gb(m.app)) wired \(gb(m.wired)) compr \(gb(m.compressed)) swap \(gb(m.swap)) pressure \(m.pressure) unreadable \(m.unreadable)")
             for a in m.apps.prefix(10) { print("  \(gb(a.bytes))\t\(a.processes)x\t\(a.id)") }
+            let done = DispatchSemaphore(value: 0)
+            Task.detached {
+                switch await RemoteUsage.fetch() {
+                case .success(let r): for l in r.limits { print("limit \(l.kind)\t\(l.model ?? "-")\t\(Int(l.percent))%") }
+                case .failure(let e): print("limits ERROR: \(e.message)")
+                }
+                done.signal()
+            }
+            done.wait()
             return
         }
         let app = NSApplication.shared
