@@ -1297,12 +1297,17 @@ struct WidgetView: View {
 // MARK: - App
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let store = UsageStore()
     var bag: AnyCancellable?
     // menu bar mode
     var statusItem: NSStatusItem!
     var popover: NSPopover!
+    /// Invisible window under the menu bar icon that the popover hangs from. On macOS 26 the status
+    /// button's own window reports a frame off every screen; the popover opens fine from a click, but
+    /// when it resizes (expanding sessions) AppKit re-anchors it to that frame and pushes it to a
+    /// screen edge. A window of our own stays where the icon was clicked.
+    var anchor: NSWindow?
     // desktop memory card
     var memWindow: NSWindow?
     var memHost: NSHostingView<MemoryWidget>?
@@ -1336,6 +1341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         popover = NSPopover()
         popover.behavior = .transient
+        popover.delegate = self
         popover.animates = true
         let vc = NSHostingController(rootView: WidgetView(store: store, popover: true))
         vc.sizingOptions = [.preferredContentSize]
@@ -1353,14 +1359,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.performClose(nil)
         } else {
             store.refreshSessions()
+            let rect = iconRect(button)
+            let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: rect.midX, y: rect.midY)) } ?? NSScreen.main
             // visibleFrame already excludes the menu bar; leave room for the popover arrow and a margin
-            if let screen = button.window?.screen ?? NSScreen.main {
-                store.popoverMaxHeight = screen.visibleFrame.height - 50
-            }
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            if let screen { store.popoverMaxHeight = screen.visibleFrame.height - 50 }
+            let w = anchor ?? makeAnchor()
+            w.setFrame(rect, display: false)
+            w.orderFrontRegardless()
+            popover.show(relativeTo: w.contentView!.bounds, of: w.contentView!, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }
     }
+
+    /// Where the icon really is, in screen coordinates. The button's window frame when it is on a screen
+    /// and under the click, else the menu bar strip under the mouse (the icon was just clicked there).
+    func iconRect(_ button: NSStatusBarButton) -> NSRect {
+        let mouse = NSEvent.mouseLocation
+        if let bw = button.window, bw.screen != nil {
+            let r = bw.convertToScreen(button.convert(button.bounds, to: nil))
+            if r.insetBy(dx: -4, dy: -4).contains(mouse) { return r }
+        }
+        guard let s = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) else { return NSRect(origin: mouse, size: .zero) }
+        let top = s.frame.maxY, bottom = min(s.visibleFrame.maxY, top - 24)
+        return NSRect(x: mouse.x - 12, y: bottom, width: 24, height: top - bottom)
+    }
+
+    func makeAnchor() -> NSWindow {
+        let w = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false
+        w.ignoresMouseEvents = true; w.isReleasedWhenClosed = false
+        w.level = .statusBar
+        w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        anchor = w
+        return w
+    }
+
+    func popoverDidClose(_ notification: Notification) { anchor?.orderOut(nil) }
 
     /// "✳ 6 %  ●2": session limit + number of sessions currently working.
     func updateStatusTitle() {
@@ -1391,9 +1425,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let img = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "Claude")?
             .withSymbolConfiguration(.init(pointSize: 12.5, weight: .semibold))
         img?.isTemplate = true
-        button.image = img
+        // every store change lands here; re-setting an equal title still re-lays out the status item
+        if button.image == nil { button.image = img }
         button.imagePosition = .imageLeading
-        button.attributedTitle = title
+        if !button.attributedTitle.isEqual(to: title) { button.attributedTitle = title }
         if store.error != nil { button.toolTip = store.error } else { button.toolTip = "Claude usage" }
     }
 
