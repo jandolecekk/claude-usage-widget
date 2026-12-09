@@ -607,12 +607,21 @@ enum RemoteUsage {
     /// doesn't touch the Keychain item. So when the token is (nearly) expired or rejected, let the CLI
     /// refresh it (`claude auth status`) and try once more. The widget itself never stores a token.
     static func fetch() async -> Swift.Result<Result, WidgetError> {
+        // after a 429, don't ask again before the API said we may (refresh clicks included)
+        if let until = rateLimitedUntil, until > Date() { return .failure(rateLimited(until)) }
         let first = await fetchOnce()
         guard case .failure(let e) = first, e.tokenStale, refreshTokenViaCLI() else { return first }
         return await fetchOnce()
     }
 
     nonisolated(unsafe) private static var lastCLIRefresh = Date.distantPast
+    nonisolated(unsafe) private static var rateLimitedUntil: Date?
+
+    static func rateLimited(_ until: Date) -> WidgetError {
+        let at = until.formatted(date: .omitted, time: .shortened)
+        return WidgetError(message: tr("Claude teď omezuje dotazy na limity (429). Zkusím to znovu v \(at).",
+                                       "Claude is rate-limiting usage requests (429). Trying again at \(at)."))
+    }
 
     /// Runs `claude auth status` with the desktop app's env token removed, so the CLI uses (and refreshes)
     /// its Keychain login. At most once per 10 minutes. Returns false when it didn't run.
@@ -657,6 +666,14 @@ enum RemoteUsage {
         req.timeoutInterval = 15
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, http.statusCode == 429 {
+                // Retry-After in seconds when the API sends it, else wait 5 minutes (one normal refresh)
+                let wait = (http.value(forHTTPHeaderField: "Retry-After")).flatMap(Double.init) ?? 300
+                let until = Date().addingTimeInterval(min(max(wait, 60), 3600))
+                rateLimitedUntil = until
+                return .failure(rateLimited(until))
+            }
+            rateLimitedUntil = nil
             if (resp as? HTTPURLResponse)?.statusCode == 401 {
                 return .failure(WidgetError(message: tr("Token odmítnut (401) – ", "Token rejected (401) – ") + relogin, tokenStale: true))
             }
