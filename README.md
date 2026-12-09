@@ -16,7 +16,7 @@ A small macOS menu bar app that shows how much of your Claude plan you have used
 
 The menu bar icon shows the current 5-hour session limit in % and the number of Claude Code sessions that are working right now. Click it to open a Liquid Glass panel with the details.
 
-> 🇨🇿 / 🇬🇧 The UI is in Czech by default. Switch to English with the **EN** button in the panel header (or right-click → *Switch to English*). The choice is remembered.
+> 🇨🇿 / 🇬🇧 The UI follows your system language: Czech on a Czech system, English otherwise. Switch with the **CZ / EN** button in the panel header (or right-click); the choice is remembered.
 
 ## Features
 
