@@ -8,9 +8,9 @@
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)](ClaudeUsageWidget.swift)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-<img src="docs/screenshot.png" alt="The Claude usage widget panel under its menu bar icon: session and weekly limit rings with forecasts, the week's progress, Claude Code stats, open sessions and Mac memory" width="329">
+<img src="docs/screenshot.png" alt="The Claude usage widget panel under its menu bar icon: session and weekly limit rings with forecasts, the week's progress, Claude Code stats, open sessions and Mac memory" width="436">
 
-<sub>Demo data (<code>--demo</code>)</sub>
+<sub>The panel with demo data (<code>--demo</code>)</sub>
 
 </div>
 
