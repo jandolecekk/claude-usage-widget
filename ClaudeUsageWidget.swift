@@ -533,6 +533,7 @@ final class UsageStore: ObservableObject {
                 self.local = local
                 switch remote {
                 case .success(let r):
+                    LimitHistory.record(r.limits)
                     self.limits = r.limits; self.plan = r.plan
                     self.updated = Date(); self.error = nil
                     self.limitAlerts()
@@ -780,20 +781,80 @@ func duration(_ secs: TimeInterval) -> String {
     return "\(t / 86400) d \((t % 86400) / 3600) h"
 }
 
-/// Linear burn-rate forecast for the 5-hour session window: when the limit runs out at the current pace
-/// (.distantFuture = lasts until the reset, nil = not enough data yet).
-func limitHit(_ item: LimitItem) -> Date? {
+struct LimitSample: Codable { let t: Date; let p: Double }
+
+/// Plan limit values over time, kept 8 days in ~/Library/Application Support/ClaudeUsage/limit-history.json.
+/// A sample is stored when the value changes, or every 30 minutes when it doesn't.
+enum LimitHistory {
+    private static let lock = NSLock()
+    private static let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ClaudeUsage/limit-history.json")
+    nonisolated(unsafe) private static var data: [String: [LimitSample]] = {
+        guard let d = try? Data(contentsOf: url) else { return [:] }
+        let dec = JSONDecoder(); dec.dateDecodingStrategy = .secondsSince1970
+        return (try? dec.decode([String: [LimitSample]].self, from: d)) ?? [:]
+    }()
+
+    static func key(_ l: LimitItem) -> String { l.kind + (l.model.map { "-" + $0 } ?? "") }
+
+    static func record(_ items: [LimitItem], at now: Date = Date()) {
+        lock.lock(); defer { lock.unlock() }
+        var changed = false
+        for l in items {
+            var arr = data[key(l)] ?? []
+            if let last = arr.last, last.p == l.percent, now.timeIntervalSince(last.t) < 1800 { continue }
+            arr.append(LimitSample(t: now, p: l.percent))
+            arr.removeAll { now.timeIntervalSince($0.t) > 8 * 86400 }
+            data[key(l)] = arr
+            changed = true
+        }
+        guard changed else { return }
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? enc.encode(data).write(to: url, options: .atomic)
+    }
+
+    /// Samples of this limit's current window (since its last reset).
+    static func window(_ l: LimitItem) -> [LimitSample] {
+        lock.lock(); defer { lock.unlock() }
+        guard let reset = l.resetsAt else { return [] }
+        let start = reset.addingTimeInterval(-windowLength(l))
+        return (data[key(l)] ?? []).filter { $0.t >= start }
+    }
+}
+
+func windowLength(_ l: LimitItem) -> TimeInterval { l.kind == "session" ? 5 * 3600 : 7 * 86400 }
+
+/// When the limit runs out at the current pace (.distantFuture = lasts until the reset, nil = not enough
+/// data yet). Session: the average since the window started. Weekly limits: the pace of the last 24 h
+/// from the stored history (once it covers 6 h), else the average since the week started.
+func limitHit(_ item: LimitItem, now: Date = Date()) -> Date? {
     guard let reset = item.resetsAt, item.percent >= 1 else { return nil }
-    let elapsed = Date().timeIntervalSince(reset.addingTimeInterval(-5 * 3600))
-    guard elapsed > 600 else { return nil }
-    let hitAt = Date().addingTimeInterval((100 - item.percent) / (item.percent / elapsed))
+    let elapsed = now.timeIntervalSince(reset.addingTimeInterval(-windowLength(item)))
+    var rate: Double?   // percent per second
+    if item.kind != "session",
+       let first = LimitHistory.window(item).first(where: { $0.t >= now.addingTimeInterval(-86400) }),
+       now.timeIntervalSince(first.t) >= 6 * 3600 {
+        rate = max(0, item.percent - first.p) / now.timeIntervalSince(first.t)
+    }
+    if rate == nil {
+        guard elapsed > (item.kind == "session" ? 600 : 6 * 3600) else { return nil }
+        rate = item.percent / elapsed
+    }
+    guard let r = rate, r > 0 else { return .distantFuture }
+    let hitAt = now.addingTimeInterval((100 - item.percent) / r)
     return hitAt >= reset ? .distantFuture : hitAt
 }
 
 func forecast(_ item: LimitItem) -> String? {
     guard let hit = limitHit(item) else { return nil }
     if hit == .distantFuture { return tr("Tímto tempem vystačíš do resetu", "At this pace you'll last until the reset") }
-    return tr("Tímto tempem limit v ", "At this pace you'll hit the limit at ") + hit.formatted(date: .omitted, time: .shortened)
+    if item.kind == "session" {
+        return tr("Tímto tempem limit v ", "At this pace you'll hit the limit at ") + hit.formatted(date: .omitted, time: .shortened)
+    }
+    let f = DateFormatter(); f.locale = Locale(identifier: Lang.english ? "en_US" : "cs_CZ"); f.dateFormat = "EEE H:mm"
+    let name = item.model.map { tr("týdenní limit \($0)", "the weekly \($0) limit") } ?? tr("týdenní limit", "the weekly limit")
+    return tr("Tímto tempem dojde \(name) v ", "At this pace \(name) runs out on ") + f.string(from: hit)
 }
 
 func usageColor(_ p: Double) -> Color {
