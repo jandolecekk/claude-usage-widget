@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Combine
 import UserNotifications
+import ServiceManagement
 
 // MARK: - Data
 
@@ -383,6 +384,23 @@ final class UsageStore: ObservableObject {
         didSet { UserDefaults.standard.set(memDesktop, forKey: "memDesktop") }
     }
     private var scanningMem = false
+
+    // Start at login via the system's Login Items (SMAppService), for the app at its current path.
+    @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @Published var loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
+    @Published var loginError: String?
+
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginError = nil
+        } catch {
+            loginError = error.localizedDescription
+        }
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled
+        loginNeedsApproval = status == .requiresApproval
+    }
 
     func refreshMemory() {
         guard !scanningMem else { return }
@@ -810,6 +828,25 @@ struct Ring: View {
 }
 
 /// Shown when the last fetch failed: the numbers above are from `updated`, not now.
+struct LoginItemRow: View {
+    @ObservedObject var store: UsageStore
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(tr("Spouštět po přihlášení", "Open at login"),
+                   isOn: Binding(get: { store.launchAtLogin }, set: { store.setLaunchAtLogin($0) }))
+                .toggleStyle(.switch).controlSize(.mini).font(.system(size: 10.5))
+            if store.loginNeedsApproval {
+                Button(tr("Povol v Nastavení → Položky po přihlášení", "Allow it in Settings → Login Items")) {
+                    SMAppService.openSystemSettingsLoginItems()
+                }.buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(.orange)
+            }
+            if let e = store.loginError {
+                Text(e).font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 struct StaleBanner: View {
     let error: String
     let updated: Date?
@@ -1321,6 +1358,8 @@ struct WidgetView: View {
             Divider().overlay(Color.primary.opacity(0.2))
             MemorySection(store: store)
 
+            if popover { LoginItemRow(store: store) }
+
             HStack {
                 Text(store.local.topModel).font(.system(size: 10))
                 Spacer()
@@ -1338,6 +1377,12 @@ struct WidgetView: View {
         .contextMenu {
             Button(tr("Obnovit", "Refresh")) { store.refresh() }
             Button(tr("Switch to English", "Přepnout do češtiny")) { store.english.toggle() }
+            if popover {
+                Button(store.launchAtLogin ? tr("Nespouštět po přihlášení", "Don't open at login")
+                                           : tr("Spouštět po přihlášení", "Open at login")) {
+                    store.setLaunchAtLogin(!store.launchAtLogin)
+                }
+            }
             Divider()
             Button(tr("Ukončit widget", "Quit widget")) { NSApp.terminate(nil) }
         }
@@ -1561,6 +1606,8 @@ struct Main {
                 }
             }
             print("today \(compact(local.todayTokens)) tok, week \(compact(local.weekTokens))")
+            let login: [SMAppService.Status: String] = [.enabled: "on", .notRegistered: "off", .requiresApproval: "needs approval in Settings", .notFound: "off (never registered)"]
+            print("open at login: \(login[SMAppService.mainApp.status] ?? "?")")
             let m = MemScanner.scan()
             print("mem used \(gb(m.used))/\(gb(m.total)) app \(gb(m.app)) wired \(gb(m.wired)) compr \(gb(m.compressed)) swap \(gb(m.swap)) pressure \(m.pressure) unreadable \(m.unreadable)")
             for a in m.apps.prefix(10) { print("  \(gb(a.bytes))\t\(a.processes)x\t\(a.id)") }
