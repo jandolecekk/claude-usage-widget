@@ -8,6 +8,10 @@
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)](ClaudeUsageWidget.swift)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+<img src="docs/screenshot.png" alt="The Claude usage widget panel under its menu bar icon: session and weekly limit rings with forecasts, the week's progress, Claude Code stats, open sessions and Mac memory" width="329">
+
+<sub>Demo data (<code>--demo</code>)</sub>
+
 </div>
 
 A small macOS menu bar app that shows how much of your Claude plan you have used, whether it will last until the reset, what your Claude Code sessions are doing, and how your Mac's memory is holding up.
