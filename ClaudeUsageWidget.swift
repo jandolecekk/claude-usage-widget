@@ -834,42 +834,75 @@ enum RemoteUsage {
 /// file is read on from where the previous scan stopped: a refresh parses just the new lines instead of
 /// the whole week (hundreds of MB, seconds of CPU). Parsed replies are kept per file for 7 days.
 enum LocalScanner {
-    struct Entry {
+    struct Entry: Codable {
         let key: String          // requestId + message id; the same reply can be logged more than once
         let date: Date
         let session: String?, model: String?
         let total: Int, output: Int
     }
-    struct FileState { var offset: UInt64 = 0; var entries: [Entry] = [] }
+    struct FileState: Codable {
+        var offset: UInt64 = 0
+        var created: Date?       // a log replaced by another of the same or larger size is read again
+        var entries: [Entry] = []
+    }
 
     nonisolated(unsafe) private static var files: [String: FileState] = [:]
+    nonisolated(unsafe) private static var loaded = false
     private static let lock = NSLock()   // the timer and a manual refresh can scan at the same time
+
+    /// The parsed state survives restarts, so a launch reads only what was logged since the widget last
+    /// ran instead of the whole week. Same data as the logs (session ids, models, token counts), local only.
+    private static let cacheURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ClaudeUsage/log-scan-cache.plist")
+    private static let cacheFormat = 1
+
+    private struct Cache: Codable { let format: Int; let files: [String: FileState] }
+
+    private static func loadCache() {
+        guard let d = try? Data(contentsOf: cacheURL),
+              let c = try? PropertyListDecoder().decode(Cache.self, from: d), c.format == cacheFormat else { return }
+        files = c.files
+    }
+
+    private static func saveCache() {
+        let enc = PropertyListEncoder(); enc.outputFormat = .binary
+        guard let d = try? enc.encode(Cache(format: cacheFormat, files: files)) else { return }
+        try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? d.write(to: cacheURL, options: .atomic)
+    }
 
     static func scan() -> LocalStats {
         lock.lock(); defer { lock.unlock() }
+        if !loaded { loadCache(); loaded = true }
+        var changed = false
         let fm = FileManager.default
         let root = fm.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         guard let weekStart = cal.date(byAdding: .day, value: -6, to: today),
-              let en = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]) else { return LocalStats() }
+              let en = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .creationDateKey]) else { return LocalStats() }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 
         var order: [String] = []   // enumeration order, so duplicates resolve as they always did
         for case let url as URL in en where url.pathExtension == "jsonl" {
-            guard let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+            guard let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .creationDateKey]),
                   let m = v.contentModificationDate, m >= weekStart else { continue }
             let size = UInt64(v.fileSize ?? 0)
-            var st = files[url.path] ?? FileState()
-            if size < st.offset { st = FileState() }   // shorter than before: rewritten, read it again
-            if size > st.offset { read(url, into: &st, iso: iso) }
+            var st = files[url.path] ?? FileState(created: v.creationDate)
+            // shorter than before, or another file under the same name: read it again from the start
+            if size < st.offset || st.created != v.creationDate { st = FileState(created: v.creationDate) }
+            if size > st.offset { read(url, into: &st, iso: iso); changed = true }
+            let before = st.entries.count
             st.entries.removeAll { $0.date < weekStart }
+            if st.entries.count != before { changed = true }
             files[url.path] = st
             order.append(url.path)
         }
         let live = Set(order)
+        if files.keys.contains(where: { !live.contains($0) }) { changed = true }
         files = files.filter { live.contains($0.key) }
+        if changed { saveCache() }
 
         var s = LocalStats()
         var seen = Set<String>(), sessions = Set<String>(), models: [String: Int] = [:]
@@ -2015,7 +2048,9 @@ struct Main {
             exit(s == .requiresApproval ? 2 : 0)
         }
         if CommandLine.arguments.contains("--dump") {   // print what the widget sees, for debugging
+            let scanStart = Date()
             let local = LocalScanner.scan()
+            print(String(format: "log scan %.2f s", Date().timeIntervalSince(scanStart)))
             for x in SessionScanner.scan() {
                 print("\(x.status)\t\(x.name)\t\(x.folder)\tup \(duration(Date().timeIntervalSince(x.startedAt)))\t\(compact(local.perSession[x.id] ?? 0)) tok\t\(x.subagents.count) agents\tctx \(compact(x.context.tokens))/\(compact(x.context.limit)) \(Int(x.contextPercent))% ttl \(Int(x.context.cacheTTL/60))m\(x.cacheExpired ? " EXPIRED" : "")")
                 for a in x.subagents.prefix(3) {

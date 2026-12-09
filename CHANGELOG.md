@@ -4,6 +4,9 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 
 ## Unreleased
 
+### Changed
+- Faster start: what the widget has read from the Claude Code logs is kept on disk, so a launch reads only what was logged since (here 7–9 s → 0.2 s).
+
 ### Fixed
 - Open at login no longer stays off after another copy's `--uninstall` or a replaced app: the widget remembers the choice and registers again at launch.
 
