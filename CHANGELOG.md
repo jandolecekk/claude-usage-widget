@@ -2,7 +2,7 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
-## Unreleased
+## 1.1.1 — 2026-12-09
 
 ### Changed
 - Faster start: what the widget has read from the Claude Code logs is kept on disk, so a launch reads only what was logged since (here 7–9 s → 0.2 s).
