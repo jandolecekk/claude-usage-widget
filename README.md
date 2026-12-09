@@ -30,19 +30,23 @@ The menu bar icon shows the current 5-hour session limit in % and the number of 
 
 ## Quick start
 
-Requires macOS 26 (Tahoe) and the Swift toolchain from the Xcode Command Line Tools. Full Xcode is not needed.
+Requires macOS 26 (Tahoe). Plan limits need a Claude Code login.
+
+**Let Claude install it.** Paste this into Claude Code (or another AI assistant that can run commands on your Mac):
+
+> Install the Claude usage widget from https://github.com/jandolecekk/claude-usage-widget by following `.claude/skills/install-widget/SKILL.md` in that repository.
+
+It clones the repo, asks whether to open the widget at login, builds and installs it, fixes what it can and checks that it works. Already have the repo open in Claude Code? Type `/install-widget`.
+
+**Or do it yourself:**
 
 ```sh
 git clone https://github.com/jandolecekk/claude-usage-widget.git
 cd claude-usage-widget
-./build.sh              # builds ClaudeUsage.app (ad-hoc signed; notifications need an .app bundle)
-open ClaudeUsage.app
+./install.sh --open-at-login
 ```
 
-Start at login: turn on **Open at login** at the bottom of the panel (or right-click the panel). It uses macOS Login Items, so it also shows up in System Settings → General → Login Items. Keep `ClaudeUsage.app` where it is: the login item points to that path.
-
-> Set it up with the LaunchAgent from an older version? Remove that one so the widget doesn't start twice:
-> `launchctl unload ~/Library/LaunchAgents/com.jandolecek.claude-usage-widget.plist && rm ~/Library/LaunchAgents/com.jandolecek.claude-usage-widget.plist`
+`install.sh` checks macOS and the Swift toolchain (missing? `xcode-select --install`; full Xcode is not needed), builds the app, installs it as `~/Applications/ClaudeUsage.app` and starts it. Drop `--open-at-login` if you don't want it at login; you can switch it later at the bottom of the panel. Update with `git pull && ./install.sh`, remove with `./install.sh --uninstall`. Prefer to run it from the repo folder? `./build.sh && open ClaudeUsage.app`.
 
 Quit with the power button in the panel (desktop mode: right-click → *Quit widget*).
 
