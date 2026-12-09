@@ -1,0 +1,55 @@
+name: Build
+
+on:
+  push:
+    branches: [clean]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: sw_vers && swiftc --version
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Dump (no Claude Code login here, so plan limits report an error)
+        run: ClaudeUsage.app/Contents/MacOS/ClaudeUsage --dump
+
+      - name: Demo starts and keeps running
+        run: |
+          ClaudeUsage.app/Contents/MacOS/ClaudeUsage --demo --en &
+          pid=$!
+          sleep 10
+          kill -0 "$pid"   # still running: it didn't crash on launch
+          kill "$pid"
+
+      - name: install.sh installs and uninstalls
+        run: |
+          ./install.sh --dest "$RUNNER_TEMP/apps" --no-open
+          test -x "$RUNNER_TEMP/apps/ClaudeUsage.app/Contents/MacOS/ClaudeUsage"
+          ./install.sh --dest "$RUNNER_TEMP/apps" --uninstall
+          test ! -e "$RUNNER_TEMP/apps/ClaudeUsage.app"
+
+      - name: Install skill is well-formed
+        run: |
+          f=.claude/skills/install-widget/SKILL.md
+          head -1 "$f" | grep -qx -- '---'
+          grep -qx 'name: install-widget' "$f"
+          grep -q '^description: ' "$f"
+          grep -q './install.sh' "$f"
+
+      - name: No personal home paths in the repository
+        run: |
+          if git grep -nE '/Users/[A-Za-z]' -- . ':!.github/workflows/build.yml'; then
+            echo "::error::A /Users/<name> path is committed; use ~ or \$HOME instead."
+            exit 1
+          fi
