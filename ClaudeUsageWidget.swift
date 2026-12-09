@@ -1597,6 +1597,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 @main
 struct Main {
     @MainActor static func main() {
+        // --open-at-login on|off|status: the panel's Open at login switch, for scripts (install.sh)
+        if let i = CommandLine.arguments.firstIndex(of: "--open-at-login") {
+            let arg = CommandLine.arguments.dropFirst(i + 1).first ?? "status"
+            do {
+                if arg == "on" { try SMAppService.mainApp.register() }
+                if arg == "off" { try SMAppService.mainApp.unregister() }
+            } catch {
+                FileHandle.standardError.write("open at login: \(error.localizedDescription)\n".data(using: .utf8)!)
+                exit(1)
+            }
+            let s = SMAppService.mainApp.status
+            print("open at login: " + (s == .enabled ? "on" : s == .requiresApproval ? "needs approval in System Settings → Login Items" : "off"))
+            exit(s == .requiresApproval ? 2 : 0)
+        }
         if CommandLine.arguments.contains("--dump") {   // print what the widget sees, for debugging
             let local = LocalScanner.scan()
             for x in SessionScanner.scan() {
