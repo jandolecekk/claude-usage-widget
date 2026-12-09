@@ -397,6 +397,22 @@ final class UsageStore: ObservableObject {
     }
     @Published var hotKeyTaken = false   // another app owns ⌃⌥U
 
+    @Published var checkUpdates = UserDefaults.standard.object(forKey: "checkUpdates") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(checkUpdates, forKey: "checkUpdates"); if checkUpdates { checkForUpdate(force: true) } else { newRelease = nil } }
+    }
+    @Published var newRelease: UpdateCheck.Release?
+
+    func checkForUpdate(force: Bool = false) {
+        guard checkUpdates, !demo else { return }
+        let last = UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast
+        guard force || Date().timeIntervalSince(last) > 86400 else { return }
+        UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
+        Task {
+            guard let r = await UpdateCheck.latest() else { return }   // offline or no release yet: say nothing
+            newRelease = UpdateCheck.isNewer(r.version, than: appVersion) ? r : nil
+        }
+    }
+
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
     @Published var loginError: String?
@@ -618,8 +634,9 @@ final class UsageStore: ObservableObject {
             Task { @MainActor in self.refreshSessions(); self.refreshMemory() }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
-            Task { @MainActor in self.refresh() }
+            Task { @MainActor in self.refresh(); self.checkForUpdate() }
         }
+        checkForUpdate(force: true)
     }
 
     func refresh() {
@@ -641,6 +658,33 @@ final class UsageStore: ObservableObject {
                 }
             }
         }
+    }
+}
+
+/// Once a day: is there a newer release on GitHub? Public API, no token, nothing about this Mac is sent.
+enum UpdateCheck {
+    struct Release { let version: String; let url: URL }
+
+    static func latest() async -> Release? {
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repoSlug)/releases/latest")!)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.timeoutInterval = 10
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = json["tag_name"] as? String,
+              let url = (json["html_url"] as? String).flatMap(URL.init(string:)) else { return nil }
+        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, url: url)
+    }
+
+    /// "1.10.0" > "1.9.2"; a missing part counts as 0.
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+            if p != q { return p > q }
+        }
+        return false
     }
 }
 
@@ -1027,6 +1071,26 @@ struct Ring: View {
 }
 
 /// Shown when the last fetch failed: the numbers above are from `updated`, not now.
+struct UpdateBanner: View {
+    let release: UpdateCheck.Release
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label(tr("Nová verze \(release.version)", "New version \(release.version)"), systemImage: "arrow.down.circle.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                Spacer()
+                Button(tr("Co je nového", "What's new")) { NSWorkspace.shared.open(release.url) }
+                    .buttonStyle(.plain).font(.system(size: 10.5, weight: .medium)).foregroundStyle(usageColor(0))
+            }
+            Text(LocalizedStringKey(tr("Aktualizace: v repu `git pull && ./install.sh`, nebo řekni Claudovi „update the Claude usage widget“.",
+                                       "To update: `git pull && ./install.sh` in the repo, or ask Claude to \"update the Claude usage widget\".")))
+                .font(.system(size: 10)).opacity(0.7).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(8)
+        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 struct LoginItemRow: View {
     @ObservedObject var store: UsageStore
     var body: some View {
@@ -1604,6 +1668,7 @@ struct WidgetView: View {
             Divider().overlay(Color.primary.opacity(0.2))
             MemorySection(store: store)
 
+            if let r = store.newRelease { UpdateBanner(release: r) }
             if popover { LoginItemRow(store: store) }
 
             HStack {
@@ -1634,6 +1699,8 @@ struct WidgetView: View {
                     store.setLaunchAtLogin(!store.launchAtLogin)
                 }
             }
+            Button(store.checkUpdates ? tr("Nekontrolovat aktualizace", "Don't check for updates")
+                                      : tr("Kontrolovat aktualizace", "Check for updates")) { store.checkUpdates.toggle() }
             Divider()
             Text("Claude usage widget \(appVersion)")
             Button(tr("Ukončit widget", "Quit widget")) { NSApp.terminate(nil) }
@@ -1951,6 +2018,11 @@ struct Main {
                 switch await RemoteUsage.fetch() {
                 case .success(let r): for l in r.limits { print("limit \(l.kind)\t\(l.model ?? "-")\t\(Int(l.percent))%\t\(forecast(l) ?? "no forecast yet")\t\(LimitHistory.window(l).count) samples") }
                 case .failure(let e): print("limits ERROR: \(e.message)")
+                }
+                if let r = await UpdateCheck.latest() {
+                    print("latest release \(r.version): " + (UpdateCheck.isNewer(r.version, than: appVersion) ? "update available" : "up to date"))
+                } else {
+                    print("latest release: none found (offline or not published yet)")
                 }
                 done.signal()
             }
