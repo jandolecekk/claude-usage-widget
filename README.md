@@ -78,6 +78,7 @@ Quit with the power button in the panel (desktop mode: right-click → *Quit wid
 - `--desktop`: a floating glass card on the desktop instead of the menu bar icon. Drag to move; the position is remembered.
 - `--dump`: print what the widget sees to the terminal, for debugging: sessions, Claude Code usage, memory, *Open at login*, the shortcut, and each plan limit with its forecast (or the error).
 - `--open-at-login on|off|status`: the panel's *Open at login* switch, for scripts. Exits 2 when macOS wants approval in Login Items.
+- `--demo`: the panel with made-up data, for screenshots. Nothing is read from your Mac or sent anywhere, and refresh does nothing. Add `--en` for English this run only (the saved language stays).
 
 ```sh
 ~/Applications/ClaudeUsage.app/Contents/MacOS/ClaudeUsage --dump
