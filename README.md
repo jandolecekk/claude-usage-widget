@@ -57,7 +57,7 @@ cd claude-usage-widget
 
 | | |
 |---|---|
-| Update | `git pull && ./install.sh` (settings are kept) |
+| Update | `git pull && ./install.sh` (settings and Open at login are kept), or ask Claude to update the widget |
 | Uninstall | `./install.sh --uninstall` |
 | Install elsewhere | `./install.sh --dest ~/Tools` |
 | Run from the repo folder | `./build.sh && open ClaudeUsage.app` |
@@ -69,7 +69,7 @@ Quit with the power button in the panel (desktop mode: right-click → *Quit wid
 ## Using it
 
 - **Panel**: click the ✳ icon or press **⌃⌥U**. Header buttons: refresh, notifications on/off, CZ / EN, quit.
-- **Right-click the panel**: refresh, switch language, turn the ⌃⌥U shortcut off or on, open at login, quit.
+- **Right-click the panel**: refresh, switch language, turn the ⌃⌥U shortcut off or on, open at login, update check on or off, the version, quit.
 - **Bottom of the panel**: the *Memory widget on desktop* and *Open at login* switches.
 - Plan limits refresh every 5 minutes, sessions and memory every 10 seconds.
 
@@ -82,6 +82,7 @@ Quit with the power button in the panel (desktop mode: right-click → *Quit wid
 
 - `--desktop`: a floating glass card on the desktop instead of the menu bar icon. Drag to move; the position is remembered.
 - `--dump`: print what the widget sees to the terminal, for debugging: sessions, Claude Code usage, memory, *Open at login*, the shortcut, and each plan limit with its forecast (or the error).
+- `--version`: print the version.
 - `--open-at-login on|off|status`: the panel's *Open at login* switch, for scripts. Exits 2 when macOS wants approval in Login Items.
 - `--demo`: the panel with made-up data, for screenshots. Nothing is read from your Mac or sent anywhere, and refresh does nothing. Add `--en` for English this run only (the saved language stays).
 
@@ -96,7 +97,7 @@ Quit with the power button in the panel (desktop mode: right-click → *Quit wid
 
 <br>
 
-Everything stays on your Mac. The only network request is the plan limits call to `api.anthropic.com`.
+Everything stays on your Mac. The widget makes two kinds of network request: the plan limits call to `api.anthropic.com`, and once a day the update check to GitHub (below), which sends nothing about you or your Mac.
 
 - **Plan limits**: `api.anthropic.com/api/oauth/usage`, the undocumented endpoint that `/usage` in Claude Code uses. The OAuth token is read from the Keychain item `Claude Code-credentials` via `/usr/bin/security`; the widget never stores it.
   - The access token lives about 8 hours and only the Claude Code CLI renews it. When it is about to expire or the API rejects it, the widget runs `claude auth status` in the background (with the desktop app's token removed from the environment) and tries again.
@@ -107,7 +108,8 @@ Everything stays on your Mac. The only network request is the plan limits call t
 - **Sessions**: `~/.claude/sessions/<pid>.json` (live PIDs only); subagents from `~/.claude/projects/<cwd>/<session>/subagents/*.jsonl` and `.meta.json`.
 - **Context window**: not stored in the logs. The widget assumes 1M tokens for the 5.x Opus / Fable / Sonnet models (auto-compact was observed at 976k) and 200k for Haiku; see `contextLimit(for:)`. Cache TTL is 1 h when `usage.cache_creation.ephemeral_1h_input_tokens` is present, otherwise 5 min.
 - **Memory**: totals computed the way Activity Monitor does (app = internal − purgeable, wired, compressor pages), swap from `vm.swapusage`, pressure from `kern.memorystatus_vm_pressure_level`. Per process it uses `ri_phys_footprint` (Activity Monitor's *Memory* column), grouped by the owning `.app`. Claude Code = every `claude` process plus everything it spawned (MCP servers, shells, dev servers). Root processes can't be read.
-- **Settings** (language, notifications, shortcut, panel position, desktop card): the `com.jandolecek.claude-usage` defaults domain.
+- **Updates**: once a day `api.github.com/repos/jandolecekk/claude-usage-widget/releases/latest` (public, no token). When a newer release is out, the panel shows a note with a link to what's new. Turn it off in the right-click menu.
+- **Settings** (language, notifications, shortcut, update check, panel position, desktop card): the `com.jandolecek.claude-usage` defaults domain.
 
 </details>
 
@@ -149,7 +151,8 @@ Turn them off with the bell in the panel header.
 | `build.sh` | Compiles it with `swiftc` into an ad-hoc signed `ClaudeUsage.app` (notifications need an app bundle) |
 | `install.sh` | Builds, installs to `~/Applications`, starts; `--uninstall` |
 | `.claude/skills/install-widget/SKILL.md` | Install instructions for Claude and other AI assistants |
-| `.github/workflows/build.yml` | CI on every pull request: build, `--dump`, demo, `install.sh`, skill and a check for personal paths |
+| `.github/workflows/build.yml` | CI on every pull request: build, `--version`, `--dump`, demo, `install.sh`, skill and a check for personal paths |
+| `CHANGELOG.md` | What changed in each version |
 
 `@State` doesn't compile without Xcode (the macro plugin is missing), so UI state lives in `UsageStore`.
 
@@ -158,6 +161,14 @@ Turn them off with the bell in the panel header.
 ---
 
 ⭐ **If the widget helps you, give the repo a star** — it helps other Claude users find it.
+
+## Updates
+
+The panel tells you when a new version is out (checked once a day). To update, run `git pull && ./install.sh` in the repository folder, or ask Claude:
+
+> Update the Claude usage widget from https://github.com/jandolecekk/claude-usage-widget by following `.claude/skills/install-widget/SKILL.md` in that repository.
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed. Releasing a version: bump `appVersion` in `ClaudeUsageWidget.swift`, add it to the changelog, then tag `vX.Y.Z` and publish a GitHub release.
 
 ## License
 
