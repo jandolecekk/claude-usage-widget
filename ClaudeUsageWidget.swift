@@ -4,10 +4,49 @@ import Combine
 import UserNotifications
 import ServiceManagement
 import Carbon.HIToolbox
+import os
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
 let appVersion = "1.1.1"
 let repoSlug = "jandolecekk/claude-usage-widget"
+
+/// Diagnostics in the macOS unified log (Console, or `log show --predicate 'subsystem == "com.jandolecek.claude-usage"'`):
+/// panel open/close, shortcut, limit fetches and main-thread stalls. Never tokens, never session names.
+let diag = Logger(subsystem: "com.jandolecek.claude-usage", category: "widget")
+
+/// Logs when the main thread stops answering for 2 s or more, and how long it was gone: a frozen panel
+/// then shows up in the log instead of being a guess.
+final class MainThreadWatchdog: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "claude-usage.watchdog")
+    private var lastPong = Date()
+    private var stalledSince: Date?
+    private var timer: DispatchSourceTimer?
+
+    func start() {
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 1, repeating: 1)
+        t.setEventHandler { [weak self] in
+            guard let self else { return }
+            DispatchQueue.main.async { self.queue.async { self.pong() } }
+            let silent = Date().timeIntervalSince(self.lastPong)
+            if silent >= 2, self.stalledSince == nil {
+                self.stalledSince = self.lastPong
+                diag.error("main thread not responding for \(Int(silent)) s")
+            }
+        }
+        t.resume()
+        timer = t
+    }
+
+    private func pong() {
+        let now = Date()
+        if let since = stalledSince {
+            diag.error("main thread responding again after \(String(format: "%.1f", now.timeIntervalSince(since))) s")
+            stalledSince = nil
+        }
+        lastPong = now
+    }
+}
 
 // MARK: - Data
 
@@ -667,11 +706,13 @@ final class UsageStore: ObservableObject {
                 self.local = local
                 switch remote {
                 case .success(let r):
+                    diag.notice("limits: \(r.limits.map { "\($0.kind) \(Int($0.percent))%" }.joined(separator: ", "), privacy: .public)")
                     LimitHistory.record(r.limits)
                     self.limits = r.limits; self.plan = r.plan
                     self.updated = Date(); self.error = nil
                     self.limitAlerts()
                 case .failure(let e):
+                    diag.error("limits failed: \(e.message, privacy: .public)")
                     self.error = e.message
                 }
                 self.refreshing = false
@@ -1813,6 +1854,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// screen edge. A window of our own stays where the icon was clicked.
     var anchor: NSWindow?
     var hotKey: HotKey?
+    let watchdog = MainThreadWatchdog()
     /// Where the icon was the last time a click opened the panel; the shortcut opens it there.
     var lastIconRect: NSRect? {
         get { UserDefaults.standard.string(forKey: "lastIconRect").map(NSRectFromString) }
@@ -1830,6 +1872,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if store.demo { store.loadDemo() }
         if CommandLine.arguments.contains("--desktop") { setUpDesktop() } else { setUpMenuBar() }
         if store.demo { return }
+        watchdog.start()
+        diag.notice("started \(appVersion, privacy: .public)")
         UsageStore.restoreLoginItem()
         store.setLaunchAtLoginState()
         Notifier.shared.setUp()
@@ -1890,6 +1934,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func showOrHidePopover(fromKeyboard: Bool) {
         guard let button = statusItem.button else { return }
         let panelVisible = popover.contentViewController?.view.window?.isVisible ?? false
+        diag.notice("panel \(fromKeyboard ? "shortcut" : "click", privacy: .public): shown=\(self.popover.isShown) visible=\(panelVisible)")
         if popover.isShown, panelVisible {
             popover.performClose(nil)
             return
@@ -1899,6 +1944,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             // transient popover before the button's action runs), or a close never finished and every
             // click and ⌃⌥U would only "close" it again, so the panel never came back. Finish that one now.
             if let since = closingSince, Date().timeIntervalSince(since) < 1 { return }
+            diag.error("panel was stuck half-closed; closing it and opening again")
             popover.close()
         }
         do {
