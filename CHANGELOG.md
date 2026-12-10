@@ -2,6 +2,11 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## Unreleased
+
+### New
+- A notification when a limit you used up is back after its reset (session, weekly or per-model). The widget fetches right after the reset time, so you don't have to watch the panel; it is remembered across restarts.
+
 ## 1.1.2 — 2026-12-10
 
 ### Fixed

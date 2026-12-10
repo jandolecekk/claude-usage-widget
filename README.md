@@ -29,7 +29,7 @@ The menu bar icon shows the current 5-hour session limit in % and the number of 
 - 🖥️ **Open sessions**: status (working / running a command / waiting), uptime, tokens, RAM, context window fill, cache state, and subagents with their duration, tokens and tool calls.
 - 💡 **Tips**: session pace, a weekly limit that runs out within a day, weekly limit ≥ 70 %, context ≥ 70 %, cold cache (idle longer than the cache TTL with a context of 150k+), memory pressure.
 - 🧠 **Mac memory**: used / total, app / wired / compressed, swap, pressure, top apps.
-- 🔔 **Notifications** when you approach a limit, a weekly limit is about to run out early, a session finishes a longer run, context fills up or memory pressure turns critical ([details](#notifications)).
+- 🔔 **Notifications** when you approach a limit, a used-up limit is back, a weekly limit is about to run out early, a session finishes a longer run, context fills up or memory pressure turns critical ([details](#notifications)).
 - ⚠️ **Honest about stale data**: when the limits can't be fetched (login ended, token expired, rate limit, offline), the panel dims the last known numbers, says when they are from and why, and the menu bar shows `42%?`.
 - ⌨️ **Shortcut** ⌃⌥U opens and closes the panel from anywhere.
 - 🚀 **Open at login** with one switch in the panel.
@@ -109,7 +109,7 @@ Everything stays on your Mac. The widget makes two kinds of network request: the
 - **Context window**: not stored in the logs. The widget assumes 1M tokens for the 5.x Opus / Fable / Sonnet models (auto-compact was observed at 976k) and 200k for Haiku; see `contextLimit(for:)`. Cache TTL is 1 h when `usage.cache_creation.ephemeral_1h_input_tokens` is present, otherwise 5 min.
 - **Memory**: totals computed the way Activity Monitor does (app = internal − purgeable, wired, compressor pages), swap from `vm.swapusage`, pressure from `kern.memorystatus_vm_pressure_level`. Per process it uses `ri_phys_footprint` (Activity Monitor's *Memory* column), grouped by the owning `.app`. Claude Code = every `claude` process plus everything it spawned (MCP servers, shells, dev servers). Root processes can't be read.
 - **Updates**: once a day `api.github.com/repos/jandolecekk/claude-usage-widget/releases/latest` (public, no token). When a newer release is out, the panel shows a note with a link to what's new. Turn it off in the right-click menu.
-- **Settings** (language, notifications, shortcut, update check, panel position, desktop card): the `com.jandolecek.claude-usage` defaults domain.
+- **Settings** (language, notifications, shortcut, update check, panel position, desktop card): the `com.jandolecek.claude-usage` defaults domain. Limits you used up wait there (`usedUpLimits`) until they are back.
 - **Diagnostics**: the macOS unified log, subsystem `com.jandolecek.claude-usage` (see [Notes](#notes)); it stays on your Mac like any other app's log.
 
 </details>
@@ -120,6 +120,7 @@ Everything stays on your Mac. The widget makes two kinds of network request: the
 <br>
 
 - Session or weekly limit at ≥ 80 % and ≥ 95 % (once per reset window).
+- A limit you used up (100 %) is back after its reset: session, weekly or per-model. The widget checks right after the reset time, so it comes within a minute while the Mac is awake.
 - A weekly limit would run out within 2 days, before its reset, at the current pace (once per week).
 - A session goes from working to waiting after working for at least 2 minutes, with how long it took (short replies you are watching stay quiet).
 - Session context at ≥ 80 % and ≥ 90 % (once per session).
