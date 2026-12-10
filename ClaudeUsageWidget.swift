@@ -7,7 +7,7 @@ import Carbon.HIToolbox
 import os
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
-let appVersion = "1.1.2"
+let appVersion = "1.1.3"
 let repoSlug = "jandolecekk/claude-usage-widget"
 
 /// Diagnostics in the macOS unified log (Console, or `log show --predicate 'subsystem == "com.jandolecek.claude-usage"'`):
