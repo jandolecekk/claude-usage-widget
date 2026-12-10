@@ -653,9 +653,13 @@ final class UsageStore: ObservableObject {
         checkForUpdate(force: true)
     }
 
+    private var refreshing = false   // one refresh at a time: the timer and refresh clicks don't stack up
+
     func refresh() {
         if demo { return }
         refreshSessions()
+        guard !refreshing else { return }
+        refreshing = true
         Task.detached {
             let local = LocalScanner.scan()
             let remote = await RemoteUsage.fetch()
@@ -670,6 +674,7 @@ final class UsageStore: ObservableObject {
                 case .failure(let e):
                     self.error = e.message
                 }
+                self.refreshing = false
             }
         }
     }
@@ -710,16 +715,22 @@ struct WidgetError: Error {
 enum RemoteUsage {
     struct Result { let limits: [LimitItem]; let plan: String }
 
-    static func credentials() -> [String: Any]? {
+    /// The Claude Code login from the Keychain. `security` can wait indefinitely (an access prompt nobody
+    /// sees, a busy Keychain), so it gets 10 seconds: a stuck one used to hold its refresh forever.
+    static func credentials() -> (login: [String: Any]?, timedOut: Bool) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         p.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
         let out = Pipe(); p.standardOutput = out; p.standardError = Pipe()
-        do { try p.run() } catch { return nil }
+        do { try p.run() } catch { return (nil, false) }
+        var timedOut = false
+        let timer = DispatchWorkItem { if p.isRunning { timedOut = true; p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: timer)
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return json["claudeAiOauth"] as? [String: Any]
+        timer.cancel()
+        guard !timedOut, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, timedOut) }
+        return (json["claudeAiOauth"] as? [String: Any], false)
     }
 
     static func planName(_ sub: String?, _ tier: String?) -> String {
@@ -772,7 +783,12 @@ enum RemoteUsage {
 
     static func fetchOnce() async -> Swift.Result<Result, WidgetError> {
         let relogin = tr("v Terminálu spusť claude a dej /login", "run claude in Terminal and /login")
-        guard let c = credentials() else {
+        let (login, timedOut) = credentials()
+        if timedOut {
+            return .failure(WidgetError(message: tr("Klíčenka neodpovídá (možná čeká dialog o přístupu). Zkusím to znovu.",
+                                                    "The Keychain isn't answering (maybe an access prompt is waiting). Will try again.")))
+        }
+        guard let c = login else {
             return .failure(WidgetError(message: tr("Nenalezen login Claude Code – ", "Claude Code login not found – ") + relogin))
         }
         // The desktop app passes its own token to its sessions and doesn't touch the Keychain item,
