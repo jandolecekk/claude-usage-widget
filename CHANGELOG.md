@@ -2,6 +2,16 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## Unreleased
+
+### Fixed
+- The panel could stop opening, by click or ⌃⌥U: a close that never finished left it "shown" but invisible, and every press only closed it again. It now opens again; a press during the closing animation no longer gets lost either.
+- Reading the login from the Keychain gives up after 10 s (it could wait forever), and only one refresh runs at a time, so stuck ones no longer pile up.
+- A notification that should fire once per window could fire again later (the remembered list was trimmed at random).
+
+### New
+- Diagnostics in the macOS unified log: clicks and ⌃⌥U, limit fetches and errors, and moments the app stops responding (see README → Notes).
+
 ## 1.1.1 — 2026-12-09
 
 ### Changed

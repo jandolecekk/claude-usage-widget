@@ -4,10 +4,49 @@ import Combine
 import UserNotifications
 import ServiceManagement
 import Carbon.HIToolbox
+import os
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
 let appVersion = "1.1.1"
 let repoSlug = "jandolecekk/claude-usage-widget"
+
+/// Diagnostics in the macOS unified log (Console, or `log show --predicate 'subsystem == "com.jandolecek.claude-usage"'`):
+/// panel open/close, shortcut, limit fetches and main-thread stalls. Never tokens, never session names.
+let diag = Logger(subsystem: "com.jandolecek.claude-usage", category: "widget")
+
+/// Logs when the main thread stops answering for 2 s or more, and how long it was gone: a frozen panel
+/// then shows up in the log instead of being a guess.
+final class MainThreadWatchdog: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "claude-usage.watchdog")
+    private var lastPong = Date()
+    private var stalledSince: Date?
+    private var timer: DispatchSourceTimer?
+
+    func start() {
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 1, repeating: 1)
+        t.setEventHandler { [weak self] in
+            guard let self else { return }
+            DispatchQueue.main.async { self.queue.async { self.pong() } }
+            let silent = Date().timeIntervalSince(self.lastPong)
+            if silent >= 2, self.stalledSince == nil {
+                self.stalledSince = self.lastPong
+                diag.error("main thread not responding for \(Int(silent)) s")
+            }
+        }
+        t.resume()
+        timer = t
+    }
+
+    private func pong() {
+        let now = Date()
+        if let since = stalledSince {
+            diag.error("main thread responding again after \(String(format: "%.1f", now.timeIntervalSince(since))) s")
+            stalledSince = nil
+        }
+        lastPong = now
+    }
+}
 
 // MARK: - Data
 
@@ -326,8 +365,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func send(key: String? = nil, title: String, body: String) {
         guard enabled else { return }
         if let key {
-            var fired = Set(defaults.stringArray(forKey: "firedAlerts") ?? [])
-            guard fired.insert(key).inserted else { return }
+            // oldest first, so trimming to 300 drops the oldest keys (a Set kept a random 300 and
+            // forgot recent ones, which then fired again)
+            var fired = defaults.stringArray(forKey: "firedAlerts") ?? []
+            guard !fired.contains(key) else { return }
+            fired.append(key)
             defaults.set(Array(fired.suffix(300)), forKey: "firedAlerts")
         }
         if inBundle {
@@ -653,9 +695,13 @@ final class UsageStore: ObservableObject {
         checkForUpdate(force: true)
     }
 
+    private var refreshing = false   // one refresh at a time: the timer and refresh clicks don't stack up
+
     func refresh() {
         if demo { return }
         refreshSessions()
+        guard !refreshing else { return }
+        refreshing = true
         Task.detached {
             let local = LocalScanner.scan()
             let remote = await RemoteUsage.fetch()
@@ -663,13 +709,16 @@ final class UsageStore: ObservableObject {
                 self.local = local
                 switch remote {
                 case .success(let r):
+                    diag.notice("limits: \(r.limits.map { "\($0.kind) \(Int($0.percent))%" }.joined(separator: ", "), privacy: .public)")
                     LimitHistory.record(r.limits)
                     self.limits = r.limits; self.plan = r.plan
                     self.updated = Date(); self.error = nil
                     self.limitAlerts()
                 case .failure(let e):
+                    diag.error("limits failed: \(e.message, privacy: .public)")
                     self.error = e.message
                 }
+                self.refreshing = false
             }
         }
     }
@@ -710,16 +759,22 @@ struct WidgetError: Error {
 enum RemoteUsage {
     struct Result { let limits: [LimitItem]; let plan: String }
 
-    static func credentials() -> [String: Any]? {
+    /// The Claude Code login from the Keychain. `security` can wait indefinitely (an access prompt nobody
+    /// sees, a busy Keychain), so it gets 10 seconds: a stuck one used to hold its refresh forever.
+    static func credentials() -> (login: [String: Any]?, timedOut: Bool) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         p.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
         let out = Pipe(); p.standardOutput = out; p.standardError = Pipe()
-        do { try p.run() } catch { return nil }
+        do { try p.run() } catch { return (nil, false) }
+        var timedOut = false
+        let timer = DispatchWorkItem { if p.isRunning { timedOut = true; p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: timer)
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return json["claudeAiOauth"] as? [String: Any]
+        timer.cancel()
+        guard !timedOut, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, timedOut) }
+        return (json["claudeAiOauth"] as? [String: Any], false)
     }
 
     static func planName(_ sub: String?, _ tier: String?) -> String {
@@ -772,7 +827,12 @@ enum RemoteUsage {
 
     static func fetchOnce() async -> Swift.Result<Result, WidgetError> {
         let relogin = tr("v Terminálu spusť claude a dej /login", "run claude in Terminal and /login")
-        guard let c = credentials() else {
+        let (login, timedOut) = credentials()
+        if timedOut {
+            return .failure(WidgetError(message: tr("Klíčenka neodpovídá (možná čeká dialog o přístupu). Zkusím to znovu.",
+                                                    "The Keychain isn't answering (maybe an access prompt is waiting). Will try again.")))
+        }
+        guard let c = login else {
             return .failure(WidgetError(message: tr("Nenalezen login Claude Code – ", "Claude Code login not found – ") + relogin))
         }
         // The desktop app passes its own token to its sessions and doesn't touch the Keychain item,
@@ -1797,6 +1857,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// screen edge. A window of our own stays where the icon was clicked.
     var anchor: NSWindow?
     var hotKey: HotKey?
+    let watchdog = MainThreadWatchdog()
     /// Where the icon was the last time a click opened the panel; the shortcut opens it there.
     var lastIconRect: NSRect? {
         get { UserDefaults.standard.string(forKey: "lastIconRect").map(NSRectFromString) }
@@ -1814,6 +1875,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if store.demo { store.loadDemo() }
         if CommandLine.arguments.contains("--desktop") { setUpDesktop() } else { setUpMenuBar() }
         if store.demo { return }
+        watchdog.start()
+        diag.notice("started \(appVersion, privacy: .public)")
         UsageStore.restoreLoginItem()
         store.setLaunchAtLoginState()
         Notifier.shared.setUp()
@@ -1867,11 +1930,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc func togglePopover() { showOrHidePopover(fromKeyboard: false) }
 
+    /// When the last close began. NSPopover reports isShown until its closing animation ends, while the
+    /// panel is already gone from the screen.
+    var closingSince: Date?
+
     func showOrHidePopover(fromKeyboard: Bool) {
         guard let button = statusItem.button else { return }
-        if popover.isShown {
+        let panelVisible = popover.contentViewController?.view.window?.isVisible ?? false
+        diag.notice("panel \(fromKeyboard ? "shortcut" : "click", privacy: .public): shown=\(self.popover.isShown) visible=\(panelVisible)")
+        if popover.isShown, panelVisible {
             popover.performClose(nil)
-        } else {
+            return
+        }
+        if popover.isShown {
+            // Shown but not on screen: either this very click is closing it (a click on the icon closes a
+            // transient popover before the button's action runs), or a close never finished and every
+            // click and ⌃⌥U would only "close" it again, so the panel never came back. Finish that one now.
+            if let since = closingSince, Date().timeIntervalSince(since) < 1 { return }
+            diag.error("panel was stuck half-closed; closing it and opening again")
+            popover.close()
+        }
+        do {
             store.refreshSessions()
             let rect: NSRect
             if fromKeyboard {
@@ -1923,7 +2002,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return w
     }
 
-    func popoverDidClose(_ notification: Notification) { anchor?.orderOut(nil) }
+    func popoverWillClose(_ notification: Notification) { closingSince = Date() }
+
+    func popoverDidClose(_ notification: Notification) {
+        closingSince = nil
+        // a close that ends after the panel was opened again must not pull the anchor from under it
+        if !popover.isShown { anchor?.orderOut(nil) }
+    }
 
     /// "✳ 6 %  ●2": session limit + number of sessions currently working.
     func updateStatusTitle() {
