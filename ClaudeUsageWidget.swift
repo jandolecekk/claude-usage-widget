@@ -572,7 +572,23 @@ final class UsageStore: ObservableObject {
                                      body: capFirst(resetText(l.resetsAt)) + ".")
             }
         }
+        let d = UserDefaults.standard
+        let (state, back) = LimitBack.check(limits, state: d.dictionary(forKey: LimitBack.stateKey) as? [String: Double] ?? [:])
+        d.set(state, forKey: LimitBack.stateKey)
+        for l in back {
+            Notifier.shared.send(title: tr("\(l.label): limit je zpět", "\(l.label): limit is back"),
+                                 body: tr("Limit se resetoval, teď je na \(Int(l.percent)) %. Můžeš pokračovat.",
+                                          "The limit has reset and is at \(Int(l.percent))% now. You can carry on."))
+        }
+        // fetch right after the earliest reset, so the notification doesn't wait up to 5 minutes for the timer
+        backTimer?.invalidate(); backTimer = nil
+        if let next = state.values.min(), next > Date().timeIntervalSince1970 {
+            backTimer = Timer.scheduledTimer(withTimeInterval: next - Date().timeIntervalSince1970 + 30, repeats: false) { _ in
+                Task { @MainActor in self.refresh() }
+            }
+        }
     }
+    private var backTimer: Timer?
 
     /// Practical advice derived from limits + open sessions.
     var tips: [Tip] {
@@ -1049,6 +1065,29 @@ func duration(_ secs: TimeInterval) -> String {
 }
 
 struct LimitSample: Codable { let t: Date; let p: Double }
+
+/// Limits you used up (100 %): remembered until they reset, then "limit is back" is sent once.
+/// State: limit key → its reset time, saved in UserDefaults so a restart while you wait keeps it.
+enum LimitBack {
+    static let stateKey = "usedUpLimits"
+
+    /// Pure, so it can be tested: the new state and the limits that came back since the last fetch.
+    static func check(_ limits: [LimitItem], state: [String: Double], now: Date = Date()) -> (state: [String: Double], back: [LimitItem]) {
+        var state = state, back: [LimitItem] = []
+        for l in limits {
+            let k = LimitHistory.key(l)
+            if l.percent >= 100 {
+                state[k] = (l.resetsAt ?? now).timeIntervalSince1970
+            } else if state.removeValue(forKey: k) != nil {
+                back.append(l)
+            }
+        }
+        // a limit that stopped coming in the response: forget it a day after its reset
+        let seen = Set(limits.map(LimitHistory.key))
+        state = state.filter { seen.contains($0.key) || now.timeIntervalSince1970 - $0.value < 86400 }
+        return (state, back)
+    }
+}
 
 /// Plan limit values over time, kept 8 days in ~/Library/Application Support/ClaudeUsage/limit-history.json.
 /// A sample is stored when the value changes, or every 30 minutes when it doesn't.
