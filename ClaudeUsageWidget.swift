@@ -1867,11 +1867,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc func togglePopover() { showOrHidePopover(fromKeyboard: false) }
 
+    /// When the last close began. NSPopover reports isShown until its closing animation ends, while the
+    /// panel is already gone from the screen.
+    var closingSince: Date?
+
     func showOrHidePopover(fromKeyboard: Bool) {
         guard let button = statusItem.button else { return }
-        if popover.isShown {
+        let panelVisible = popover.contentViewController?.view.window?.isVisible ?? false
+        if popover.isShown, panelVisible {
             popover.performClose(nil)
-        } else {
+            return
+        }
+        if popover.isShown {
+            // Shown but not on screen: either this very click is closing it (a click on the icon closes a
+            // transient popover before the button's action runs), or a close never finished and every
+            // click and ⌃⌥U would only "close" it again, so the panel never came back. Finish that one now.
+            if let since = closingSince, Date().timeIntervalSince(since) < 1 { return }
+            popover.close()
+        }
+        do {
             store.refreshSessions()
             let rect: NSRect
             if fromKeyboard {
@@ -1923,7 +1937,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return w
     }
 
-    func popoverDidClose(_ notification: Notification) { anchor?.orderOut(nil) }
+    func popoverWillClose(_ notification: Notification) { closingSince = Date() }
+
+    func popoverDidClose(_ notification: Notification) {
+        closingSince = nil
+        // a close that ends after the panel was opened again must not pull the anchor from under it
+        if !popover.isShown { anchor?.orderOut(nil) }
+    }
 
     /// "✳ 6 %  ●2": session limit + number of sessions currently working.
     func updateStatusTitle() {
