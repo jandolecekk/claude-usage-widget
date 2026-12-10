@@ -365,8 +365,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func send(key: String? = nil, title: String, body: String) {
         guard enabled else { return }
         if let key {
-            var fired = Set(defaults.stringArray(forKey: "firedAlerts") ?? [])
-            guard fired.insert(key).inserted else { return }
+            // oldest first, so trimming to 300 drops the oldest keys (a Set kept a random 300 and
+            // forgot recent ones, which then fired again)
+            var fired = defaults.stringArray(forKey: "firedAlerts") ?? []
+            guard !fired.contains(key) else { return }
+            fired.append(key)
             defaults.set(Array(fired.suffix(300)), forKey: "firedAlerts")
         }
         if inBundle {
