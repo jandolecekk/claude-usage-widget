@@ -31,6 +31,7 @@ It checks macOS and Swift, builds, installs `~/Applications/ClaudeUsage.app` (re
 | `macOS 26 (Tahoe) or newer is needed` | Stop. Tell the user the widget needs macOS 26; nothing was installed. |
 | `The Swift toolchain is missing` | Ask the user to run `xcode-select --install` and finish the dialog it opens (you can't click it for them), then run `./install.sh` again. |
 | `Build failed` | Run `./build.sh` to see the compiler error and report it; don't edit the source to make it build. |
+| The widget runs but its panel doesn't open, or it stops responding | Read its log: `/usr/bin/log show --last 2h --info --predicate 'subsystem == "com.jandolecek.claude-usage"'` (use the full path: in zsh `log` is a built-in) and report what it says (stalls, a stuck panel, fetch errors). Restart it with `pkill -f ClaudeUsage.app/Contents/MacOS/ClaudeUsage && open ~/Applications/ClaudeUsage.app`. |
 | `needs approval in System Settings → Login Items` | Tell the user to allow **ClaudeUsage** in System Settings → General → Login Items. |
 | `No Claude Code login found` / `Claude Code isn't installed` | The widget runs, but plan limits need Claude Code: install it, run `claude` in Terminal and `/login`. |
 

@@ -110,6 +110,7 @@ Everything stays on your Mac. The widget makes two kinds of network request: the
 - **Memory**: totals computed the way Activity Monitor does (app = internal − purgeable, wired, compressor pages), swap from `vm.swapusage`, pressure from `kern.memorystatus_vm_pressure_level`. Per process it uses `ri_phys_footprint` (Activity Monitor's *Memory* column), grouped by the owning `.app`. Claude Code = every `claude` process plus everything it spawned (MCP servers, shells, dev servers). Root processes can't be read.
 - **Updates**: once a day `api.github.com/repos/jandolecekk/claude-usage-widget/releases/latest` (public, no token). When a newer release is out, the panel shows a note with a link to what's new. Turn it off in the right-click menu.
 - **Settings** (language, notifications, shortcut, update check, panel position, desktop card): the `com.jandolecek.claude-usage` defaults domain.
+- **Diagnostics**: the macOS unified log, subsystem `com.jandolecek.claude-usage` (see [Notes](#notes)); it stays on your Mac like any other app's log.
 
 </details>
 
@@ -137,6 +138,13 @@ Turn them off with the bell in the panel header.
 - **Several displays**: the panel opens under the icon you clicked and is sized to that screen; it scrolls when it is taller. On macOS 26 the status item's own window reports a position on no screen, so the panel hangs from a small invisible window placed where the icon was clicked; ⌃⌥U opens it where you last clicked the icon.
 - **Open at login** points to the app where it is now. Moved or reinstalled it elsewhere? Turn the switch off and on again (or run `./install.sh --open-at-login`). macOS keeps the setting per bundle ID, so `--uninstall` of any copy turns it off for all copies; the widget remembers your choice and puts the login item back the next time it starts.
 - **⌃⌥U does nothing?** Another app may own the combination; the right-click menu then says so.
+- **The panel doesn't open or the widget stops responding?** The widget logs what it does to the macOS unified log: each click and ⌃⌥U with the panel's state, a panel that was stuck half-closed and got reopened, every limits fetch or its error, and any moment the app stopped responding for 2 s or more. Read the last two hours (use `/usr/bin/log`: in zsh, `log` is a different built-in command):
+
+  ```sh
+  /usr/bin/log show --last 2h --info --predicate 'subsystem == "com.jandolecek.claude-usage"'
+  ```
+
+  No tokens or session names are logged. If the widget is frozen, `pkill -f ClaudeUsage.app/Contents/MacOS/ClaudeUsage` and `open ~/Applications/ClaudeUsage.app` restart it.
 
 </details>
 
