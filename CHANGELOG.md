@@ -2,7 +2,7 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
-## Unreleased
+## 1.1.2 — 2026-12-10
 
 ### Fixed
 - The panel could stop opening, by click or ⌃⌥U: a close that never finished left it "shown" but invisible, and every press only closed it again. It now opens again; a press during the closing animation no longer gets lost either.
