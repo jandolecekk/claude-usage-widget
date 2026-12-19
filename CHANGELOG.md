@@ -2,6 +2,11 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## Unreleased
+
+### Added
+- Japanese translation.
+
 ## 1.9.2 — 2026-12-19
 
 ### Changed
