@@ -273,5 +273,6 @@
   "Session %d%%": "Session %d %%",
   "Week %d%%": "Týden %d %%",
   "%d ag.": "%d ag.",
-  "The limits API returned an error (HTTP %d).": "API limitů vrátilo chybu (HTTP %d)."
+  "The limits API returned an error (HTTP %d).": "API limitů vrátilo chybu (HTTP %d).",
+  "macOS refused the change. Set it in Settings → Login Items.": "macOS změnu odmítl. Nastav to v Nastavení → Aktivace položek a rozšíření při přihlášení."
 }

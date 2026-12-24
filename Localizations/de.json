@@ -267,5 +267,6 @@
   "Session %d%%": "Session %d %%",
   "Week %d%%": "Woche %d %%",
   "%d ag.": "%d Ag.",
-  "The limits API returned an error (HTTP %d).": "Die Limit-API meldet einen Fehler (HTTP %d)."
+  "The limits API returned an error (HTTP %d).": "Die Limit-API meldet einen Fehler (HTTP %d).",
+  "macOS refused the change. Set it in Settings → Login Items.": "macOS hat die Änderung abgelehnt. Stell es in Systemeinstellungen → Anmeldeobjekte ein."
 }

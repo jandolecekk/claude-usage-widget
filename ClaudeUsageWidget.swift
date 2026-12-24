@@ -1358,16 +1358,17 @@ final class UsageStore: ObservableObject {
 
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
-    @Published var loginError: String?
+    @Published var loginFailed = false
 
     func setLaunchAtLogin(_ on: Bool) {
         prefs.set(on, forKey: "openAtLogin")   // the choice itself (see restoreLoginItem)
         if demo { launchAtLogin = on; return }   // the Login Items entry belongs to the installed app
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginError = nil
+            loginFailed = false
         } catch {
-            loginError = error.localizedDescription
+            diag.error("open at login: \(error.localizedDescription)")
+            loginFailed = true
         }
         setLaunchAtLoginState()
     }
@@ -3987,15 +3988,15 @@ struct SettingsView: View {
                     SettingsRow(symbol: "power", tint: .green, title: L("Open at login")) {
                         MiniSwitch(on: Binding(get: { store.launchAtLogin }, set: { store.setLaunchAtLogin($0) }), label: L("Open at login"))
                     }
-                    if store.loginNeedsApproval || store.loginError != nil {
+                    if store.loginNeedsApproval || store.loginFailed {
                         VStack(alignment: .leading, spacing: 3) {
                             if store.loginNeedsApproval {
                                 Button(L("Allow it in Settings → Login Items")) {
                                     SMAppService.openSystemSettingsLoginItems()
                                 }.buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(.orange)
                             }
-                            if let e = store.loginError {
-                                Text(e).font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            if store.loginFailed {
+                                Text(L("macOS refused the change. Set it in Settings → Login Items.")).font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                             }
                         }.padding(.leading, 40).padding(.bottom, 7)
                     }

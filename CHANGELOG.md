@@ -10,6 +10,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - **The virtual machine in the memory list** (*Virtual machine (Claude Cowork)*) kept the old language for up to 10 seconds after a language change.
 - **Error messages follow the language.** An error about the limits (in the panel, on the desktop card and in the menu bar tooltip) was kept as finished text and could stay in the old language. Changing the language also no longer asks the API for the limits again.
 - An unexpected answer from the limits API is a translated sentence instead of `API HTTP 500`.
+- When macOS refuses to change *Open at login*, the settings say so in your language; the system's own message goes to the log.
 
 ## 1.9.4 — 2026-12-24
 
