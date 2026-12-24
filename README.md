@@ -135,8 +135,8 @@ The same numbers can sit under Claude Code's prompt. Add this to `~/.claude/sett
 Claude Code then shows a line like this after each message:
 
 ```
-Opus 5.5 · ctx 42% · 5h 27% · week 38%
-Opus 5.5 · ctx 74% → /session-handoff · 5h 81% ↘ runs out 17:05 · week 75% ↘ runs out Sun 23:00
+Opus 5.6 · ctx 42% · 5h 27% · week 38%
+Opus 5.6 · ctx 74% → /session-handoff · 5h 81% ↘ runs out 17:05 · week 75% ↘ runs out Sun 23:00
 ```
 
 - **Model** and **context fill** come from what Claude Code passes to the command (or the session's transcript when it passes no context size). Blue below the first context warning, amber from it, red from the second (70 % and 85 % by default, the same settings as the panel). Past the first warning it names your handoff skill when one is installed; past the second, without one, `/compact`.
