@@ -133,7 +133,7 @@
   "New session": "Nueva sesión",
   "Copies the prompt to continue; paste it into a new session in the Claude app": "Copia el prompt para continuar; pégalo en una sesión nueva de la app Claude",
   "Opens %@ with a new session that picks up the handoff (the prompt is on the clipboard too)": "Abre %@ con una sesión nueva que retoma el handoff (el prompt también está en el portapapeles)",
-  "Time to hand off to a new session": "Hora de pasar a una sesión nueva",
+  "Time to hand off": "Hora del handoff",
   "Hand off after this step": "Handoff tras este paso",
   "Auto-compact is close": "El auto-compact está cerca",
   "New task, new session": "Tarea nueva, sesión nueva",

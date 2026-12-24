@@ -3321,7 +3321,7 @@ struct SessionRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: s.handoffCommand != nil ? "arrow.right.doc.on.clipboard" : "rectangle.stack.badge.minus")
                     Text(s.handoffCommand != nil
-                         ? (s.contextLevel >= 2 ? L("Time to hand off to a new session")
+                         ? (s.contextLevel >= 2 ? L("Time to hand off")
                                                 : L("Hand off after this step"))
                          : (s.contextLevel >= 2 ? L("Auto-compact is close")
                                                 : L("New task, new session")))

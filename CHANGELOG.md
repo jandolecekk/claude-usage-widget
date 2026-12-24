@@ -25,6 +25,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - Czech grammar: *tlak kritické*, *v čt 23:58*, *Otevřít v Terminál* and a forecast without a verb.
 - Czech: *menu bar* and *output* were left in English, notifications had two names, and the Login Items page now has the name macOS gives it.
 - German and Spanish said that an ended login had expired.
+- **Texts cut off with "…"**: *Time to hand off* next to the copy button (every language but German), *Hand off after this step* and *lasts at this pace* in Czech, and a subagent's name in Portuguese.
 
 ## 1.9.4 — 2026-12-24
 
