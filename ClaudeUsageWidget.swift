@@ -3068,7 +3068,7 @@ struct DeskLimits: View {
                 }.opacity(store.error == nil ? 1 : 0.45)
                 if let e = store.error {
                     Label(e, systemImage: "exclamationmark.triangle.fill").labelStyle(TightLabel())
-                        .font(.system(size: 10)).lineLimit(2).opacity(0.8)
+                        .font(.system(size: 10)).lineLimit(3).fixedSize(horizontal: false, vertical: true).opacity(0.8)
                 }
             }
         }
