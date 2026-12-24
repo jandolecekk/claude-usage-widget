@@ -272,5 +272,6 @@
   "Quit widget": "Ukončit widget",
   "Session %d%%": "Session %d %%",
   "Week %d%%": "Týden %d %%",
-  "%d ag.": "%d ag."
+  "%d ag.": "%d ag.",
+  "The limits API returned an error (HTTP %d).": "API limitů vrátilo chybu (HTTP %d)."
 }

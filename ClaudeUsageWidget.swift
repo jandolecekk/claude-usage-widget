@@ -1828,10 +1828,11 @@ enum RemoteUsage {
             if (resp as? HTTPURLResponse)?.statusCode == 401 {
                 return .failure(WidgetError(message: L("Token rejected (401) – %@", relogin), tokenStale: true, needsLogin: true))
             }
-            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200,
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let arr = json["limits"] as? [[String: Any]] else {
-                return .failure(WidgetError(message: "API HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)"))
+                return .failure(WidgetError(message: L("The limits API returned an error (HTTP %d).", status)))
             }
             let iso = ISO8601DateFormatter()
             iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

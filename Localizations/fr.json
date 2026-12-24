@@ -269,5 +269,6 @@
   "Quit widget": "Quitter le widget",
   "Session %d%%": "Session %d %%",
   "Week %d%%": "Semaine %d %%",
-  "%d ag.": "%d ag."
+  "%d ag.": "%d ag.",
+  "The limits API returned an error (HTTP %d).": "L’API des limites a renvoyé une erreur (HTTP %d)."
 }
