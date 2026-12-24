@@ -449,6 +449,7 @@ struct SubagentInfo: Identifiable {
     let start: Date?, end: Date?
     let running: Bool
     let tokens: Int, toolCalls: Int
+    var title: String { description.isEmpty ? L("Subagent") : description }
 }
 
 struct SessionInfo: Identifiable {
@@ -844,7 +845,7 @@ enum SessionScanner {
                 }
             }
             let a = SubagentInfo(id: f.lastPathComponent,
-                                 description: meta["description"] as? String ?? "subagent",
+                                 description: meta["description"] as? String ?? "",
                                  type: meta["agentType"] as? String ?? "", model: prettyModel(model),
                                  start: start, end: end, running: running, tokens: tokens, toolCalls: tools)
             cache[f.path] = (mtime, a)
@@ -2662,7 +2663,7 @@ struct SubagentRow: View {
                 .font(.system(size: 10)).foregroundStyle(a.running ? Color.green : Color.primary.opacity(0.4))
                 .symbolEffect(.rotate, isActive: a.running)
             VStack(alignment: .leading, spacing: 1) {
-                Text(a.description).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Text(a.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
                 Text([a.type, a.model].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 10)).opacity(0.6).lineLimit(1)
             }
@@ -2699,7 +2700,7 @@ struct ContextBar: View {
                     .help(L("Cache expired – the next message re-reads the whole context"))
             }
         }
-        .help(L("Context %d%%", Int(s.contextPercent)) + " · \(s.context.model) · cache TTL \(Int(s.context.cacheTTL / 60)) min")
+        .help(L("Context %d%%", Int(s.contextPercent)) + " · \(s.context.model) · " + L("cache TTL %d min", Int(s.context.cacheTTL / 60)))
     }
 }
 
@@ -3259,7 +3260,7 @@ struct SessionRow: View {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(duration(Date().timeIntervalSince(s.startedAt)) + (ram > 0 ? " · " + gb(ram) : ""))
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        Text(compact(tokens) + " tok" + (s.subagents.isEmpty ? "" : " · " + (running > 0 ? "\(running)/" : "") + L("%d ag.", s.subagents.count)))
+                        Text(L("%@ tok", compact(tokens)) + (s.subagents.isEmpty ? "" : " · " + (running > 0 ? "\(running)/" : "") + L("%d ag.", s.subagents.count)))
                             .font(.system(size: 10)).opacity(0.6)
                     }
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.4)
@@ -3348,7 +3349,7 @@ struct HandoffLine: View {
     var body: some View {
         Label(text, systemImage: icon).lineLimit(1).font(.system(size: 10)).foregroundStyle(tint)
             .padding(.leading, 15)
-            .help("Handoff: \(h.title)\n\(h.fileName) · " + L("%@ ago", duration(Date().timeIntervalSince(h.created))))
+            .help(L("Handoff: %@", h.title) + "\n\(h.fileName) · " + L("%@ ago", duration(Date().timeIntervalSince(h.created))))
     }
 }
 
@@ -3771,7 +3772,7 @@ struct NotificationSettings: View {
                     detail {
                         Text(L("Only after working at least")).opacity(0.6)
                         Picker("", selection: store.intDefault("finishedAfterMin", 2)) {
-                            ForEach([1, 2, 5, 10, 30], id: \.self) { Text("\($0) min").tag($0) }
+                            ForEach([1, 2, 5, 10, 30], id: \.self) { Text(L("%d min", $0)).tag($0) }
                         }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
                         Spacer()
                     }
@@ -4668,7 +4669,7 @@ struct Main {
             for x in sessions {
                 print("\(x.status)\t\(x.name)\t\(x.folder)\tup \(duration(Date().timeIntervalSince(x.startedAt)))\t\(compact(local.perSession[x.id] ?? 0)) tok\t\(x.subagents.count) agents\tctx \(compact(x.context.tokens))/\(compact(x.context.limit)) \(Int(x.contextPercent))% ttl \(Int(x.context.cacheTTL/60))m\(x.cacheExpired ? " EXPIRED" : "")")
                 for a in x.subagents.prefix(3) {
-                    print("    \(a.running ? "RUN" : "done")\t\(a.description)\t\(a.model)\t\(a.start.map { duration((a.end ?? $0).timeIntervalSince($0)) } ?? "-")\t\(compact(a.tokens)) tok\t\(a.toolCalls) tools")
+                    print("    \(a.running ? "RUN" : "done")\t\(a.title)\t\(a.model)\t\(a.start.map { duration((a.end ?? $0).timeIntervalSince($0)) } ?? "-")\t\(compact(a.tokens)) tok\t\(a.toolCalls) tools")
                 }
             }
             let hs = Date()

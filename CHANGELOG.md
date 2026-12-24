@@ -11,6 +11,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - **Error messages follow the language.** An error about the limits (in the panel, on the desktop card and in the menu bar tooltip) was kept as finished text and could stay in the old language. Changing the language also no longer asks the API for the limits again.
 - An unexpected answer from the limits API is a translated sentence instead of `API HTTP 500`.
 - When macOS refuses to change *Open at login*, the settings say so in your language; the system's own message goes to the log.
+- Bits that were always English can be translated: the cache time in the context tooltip, the handoff tooltip, *tok* in a session row, a subagent without a description, and the minutes in the notification settings.
 
 ## 1.9.4 — 2026-12-24
 

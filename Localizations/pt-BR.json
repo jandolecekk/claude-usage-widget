@@ -265,5 +265,9 @@
   "Week %d%%": "Semana %d%%",
   "%d ag.": "%d ag.",
   "The limits API returned an error (HTTP %d).": "A API de limites retornou um erro (HTTP %d).",
-  "macOS refused the change. Set it in Settings → Login Items.": "O macOS recusou a alteração. Configure em Ajustes → Itens de Início."
+  "macOS refused the change. Set it in Settings → Login Items.": "O macOS recusou a alteração. Configure em Ajustes → Itens de Início.",
+  "cache TTL %d min": "cache válido por %d min",
+  "Handoff: %@": "Handoff: %@",
+  "%@ tok": "%@ tok",
+  "Subagent": "Subagente"
 }
