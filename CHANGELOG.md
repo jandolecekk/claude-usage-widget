@@ -8,6 +8,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - **The whole panel changes language at once.** After a language change the lines under the limit rings, the week chart, today's numbers and parts of the desktop card could stay in the old language until their numbers changed. The panel and the desktop card are now redrawn as a whole.
 - **Notification buttons follow the language.** After you changed the widget's language, the buttons on notifications (*Show the session*, *Copy …*) could stay in the language the widget had started in until its next launch. They now change with the language.
 - **The virtual machine in the memory list** (*Virtual machine (Claude Cowork)*) kept the old language for up to 10 seconds after a language change.
+- **Error messages follow the language.** An error about the limits (in the panel, on the desktop card and in the menu bar tooltip) was kept as finished text and could stay in the old language. Changing the language also no longer asks the API for the limits again.
 
 ## 1.9.4 — 2026-12-24
 

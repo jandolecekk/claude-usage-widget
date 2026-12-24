@@ -1156,7 +1156,9 @@ final class UsageStore: ObservableObject {
     @Published var plan = ""
     @Published var local = LocalStats()
     @Published var updated: Date?
-    @Published var error: String?
+    /// Why the last limits fetch failed (nil: it worked).
+    @Published var failure: WidgetError?
+    var error: String? { failure?.message }
     /// The last limits error needs a new Claude Code login (the panel then offers to open a terminal).
     @Published var needsLogin = false
     @Published var sessions: [SessionInfo] = []
@@ -1408,10 +1410,9 @@ final class UsageStore: ObservableObject {
     }
 
     @Published var notificationsOn = Notifier.shared.enabled { didSet { Notifier.shared.enabled = notificationsOn } }
-    // refresh() re-creates error texts in the new language
     /// The chosen UI language (a code from `Lang.choices`); nil follows the system.
     @Published var language = Lang.saved {
-        didSet { Lang.saved = language; Notifier.shared.registerButtons(); refresh() }
+        didSet { Lang.saved = language; Notifier.shared.registerButtons() }
     }
     private var lastStatus: [String: String] = [:]
     private var busySince: [String: Date] = [:]   // sessionId → when it last started working
@@ -1567,7 +1568,7 @@ final class UsageStore: ObservableObject {
             LimitItem(id: "1-weekly_all", kind: "weekly_all", model: nil, percent: 38, resetsAt: weekReset, severity: "normal"),
             LimitItem(id: "2-weekly_scoped", kind: "weekly_scoped", model: "Opus", percent: 21, resetsAt: weekReset, severity: "normal")]
         plan = "Max 5x"
-        updated = now; error = nil
+        updated = now; failure = nil
 
         var l = LocalStats()
         l.todayTokens = 84_300_000; l.todayOutput = 412_000; l.todayMessages = 386; l.todaySessions = 4
@@ -1665,11 +1666,11 @@ final class UsageStore: ObservableObject {
                     LimitHistory.record(r.limits)
                     LimitsCache.write(r.limits, plan: r.plan)   // for --statusline
                     self.limits = r.limits; self.plan = r.plan
-                    self.updated = Date(); self.error = nil; self.needsLogin = false
+                    self.updated = Date(); self.failure = nil; self.needsLogin = false
                     self.limitAlerts()
                 case .failure(let e):
                     diag.error("limits failed: \(e.message)")
-                    self.error = e.message; self.needsLogin = e.needsLogin
+                    self.failure = e; self.needsLogin = e.needsLogin
                 }
             }
             let local = await scanned
@@ -1709,9 +1710,15 @@ enum UpdateCheck {
 }
 
 struct WidgetError: Error {
-    let message: String
-    var tokenStale = false   // the CLI can fix it by refreshing its token (expired / rejected)
-    var needsLogin = false   // only a new `claude` → /login fixes it
+    /// Made each time it is shown, so an error on screen follows a language change.
+    private let text: @Sendable () -> String
+    let tokenStale: Bool   // the CLI can fix it by refreshing its token (expired / rejected)
+    let needsLogin: Bool   // only a new `claude` → /login fixes it
+    var message: String { text() }
+
+    init(message: @autoclosure @escaping @Sendable () -> String, tokenStale: Bool = false, needsLogin: Bool = false) {
+        text = message; self.tokenStale = tokenStale; self.needsLogin = needsLogin
+    }
 }
 
 enum RemoteUsage {
@@ -1759,8 +1766,7 @@ enum RemoteUsage {
     nonisolated(unsafe) private static var rateLimitedUntil: Date?
 
     static func rateLimited(_ until: Date) -> WidgetError {
-        let at = until.shown()
-        return WidgetError(message: L("Claude is rate-limiting usage requests (429). Trying again at %@.", at))
+        WidgetError(message: L("Claude is rate-limiting usage requests (429). Trying again at %@.", until.shown()))
     }
 
     /// Runs `claude auth status` with the desktop app's env token removed, so the CLI uses (and refreshes)
@@ -1783,8 +1789,9 @@ enum RemoteUsage {
         return true
     }
 
+    static var relogin: String { L("run claude in Terminal and /login") }
+
     static func fetchOnce() async -> Swift.Result<Result, WidgetError> {
-        let relogin = L("run claude in Terminal and /login")
         let (login, timedOut) = credentials()
         if timedOut {
             return .failure(WidgetError(message: L("The Keychain isn't answering (maybe an access prompt is waiting). Will try again.")))
