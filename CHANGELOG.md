@@ -20,6 +20,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - *1 replies* and *1 sessions* under today's numbers now use the singular, in every language.
 - *1 tools* in a subagent's row is now *1 tool* in English and *1 Tool* in German.
 - A session with an open question or permission dialog showed the raw status `waiting` in every language; it now says *waiting for you*, translated.
+- With `--lang <code>` the language menu did nothing. Choosing a language in the app now switches it as usual.
 
 ## 1.9.4 — 2026-12-24
 

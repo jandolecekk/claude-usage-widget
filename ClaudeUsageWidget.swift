@@ -127,7 +127,8 @@ enum Lang {
     }
 
     /// `--lang <code>` (or `--en`): this run only, nothing saved (screenshots, trying a translation).
-    static let override: String? = {
+    /// Choosing a language in the app ends it.
+    nonisolated(unsafe) private static var override: String? = {
         let a = CommandLine.arguments
         if a.contains("--en") { return "en" }
         if let i = a.firstIndex(of: "--lang"), i + 1 < a.count { return a[i + 1] }
@@ -140,7 +141,7 @@ enum Lang {
         set {
             if let newValue { prefs.set(newValue, forKey: "language") }
             else { prefs.removeObject(forKey: "language") }
-            lock.withLock { cached = nil }
+            lock.withLock { override = nil; cached = nil }
         }
     }
 
