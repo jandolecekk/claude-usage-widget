@@ -2,6 +2,14 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## 1.9.3 — 2026-12-24
+
+### Fixed
+- **Context of Haiku 5.5 sessions.** The widget counts Haiku 5.5's context window as 1M tokens instead of 200k, so its sessions no longer look five times fuller than they are and don't warn too early. Haiku 4.5 and older stay at 200k.
+
+### Changed
+- The demo and the examples show Opus 5.6 and Sonnet 5.6. The widget itself needed no change for them.
+
 ## 1.9.2 — 2026-12-19
 
 ### Changed
