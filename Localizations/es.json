@@ -272,5 +272,6 @@
   "cache TTL %d min": "la caché dura %d min",
   "Handoff: %@": "Handoff: %@",
   "%@ tok": "%@ tok",
-  "Subagent": "Subagente"
+  "Subagent": "Subagente",
+  "%@%%": "%@ %%"
 }

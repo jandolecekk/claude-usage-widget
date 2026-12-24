@@ -278,5 +278,6 @@
   "cache TTL %d min": "platnost cache %d min",
   "Handoff: %@": "Handoff: %@",
   "%@ tok": "%@ tok",
-  "Subagent": "Subagent"
+  "Subagent": "Subagent",
+  "%@%%": "%@ %%"
 }

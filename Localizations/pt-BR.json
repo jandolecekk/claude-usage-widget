@@ -269,5 +269,6 @@
   "cache TTL %d min": "cache válido por %d min",
   "Handoff: %@": "Handoff: %@",
   "%@ tok": "%@ tok",
-  "Subagent": "Subagente"
+  "Subagent": "Subagente",
+  "%@%%": "%@%%"
 }

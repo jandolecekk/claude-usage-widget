@@ -966,6 +966,10 @@ enum MemScanner {
     }
 }
 
+/// A percentage as the chosen language writes it: "42%" in English, "42 %" in Czech.
+func percent(_ n: String) -> String { L("%@%%", n) }
+func percent(_ n: Int) -> String { percent("\(n)") }
+
 func gb(_ b: UInt64) -> String {
     let g = Double(b) / 1_073_741_824
     return g >= 1 ? String(format: "%.1f GB", g) : String(format: "%.0f MB", Double(b) / 1_048_576)
@@ -2079,13 +2083,13 @@ extension UsageStore {
         case "icon":
             if stale { out.append(MenuBarPart(text: " ?", color: .tertiaryLabelColor)) }
         case "weekly":
-            out.append(MenuBarPart(text: " " + number(weekly) + "%" + mark, color: color(weekly)))
+            out.append(MenuBarPart(text: " " + percent(number(weekly)) + mark, color: color(weekly)))
         case "both":
             out.append(MenuBarPart(text: " " + number(session), color: color(session)))
             out.append(MenuBarPart(text: " · ", color: .tertiaryLabelColor))
-            out.append(MenuBarPart(text: number(weekly) + "%" + mark, color: color(weekly)))
+            out.append(MenuBarPart(text: percent(number(weekly)) + mark, color: color(weekly)))
         default:
-            out.append(MenuBarPart(text: " " + number(session) + "%" + mark, color: color(session)))
+            out.append(MenuBarPart(text: " " + percent(number(session)) + mark, color: color(session)))
         }
         if mem.pressure >= 2 {
             out.append(MenuBarPart(text: " ▲", color: mem.pressure >= 4 ? .systemRed : .systemOrange, kind: .mark))
@@ -2279,7 +2283,7 @@ enum StatusLine {
 
         if let p = input.contextPercent {
             let level = p >= ContextWarn.second ? 2 : p >= ContextWarn.first ? 1 : 0
-            var s = paint("ctx \(Int(p.rounded()))%", level == 2 ? .alert : level == 1 ? .warn : .context)
+            var s = paint("ctx " + percent(Int(p.rounded())), level == 2 ? .alert : level == 1 ? .warn : .context)
             if level >= 1, let cmd = handoff { s += " " + paint("→ \(cmd)", level == 2 ? .alert : .warn) }
             else if level == 2 { s += " " + paint("→ /compact", .alert) }
             parts.append(s)
@@ -2295,7 +2299,7 @@ enum StatusLine {
         func limit(_ name: String, _ l: LimitsCache.Limit?) -> String {
             // a window that has reset since the fetch: the cached percent no longer says anything
             guard let l, (l.resetsAt ?? .distantFuture) > now else { return paint("\(name) ?", .dim) }
-            let text = "\(name) \(Int(l.percent.rounded()))%"
+            let text = name + " " + percent(Int(l.percent.rounded()))
             if stale { return paint(text, .dim) }
             var s = paint(text, l.percent >= 90 ? .alert : l.percent >= 70 ? .warn : .limit)
             if let hit = l.runsOutAt, hit > now, hit < (l.resetsAt ?? .distantFuture) {
@@ -2445,7 +2449,7 @@ struct Ring: View {
         // VoiceOver: one element, "Session (5 h): 27 %, resets in 3 h 23 min, lasts at this pace"
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.label)
-        .accessibilityValue(["\(Int(item.percent)) %", resetText(item.resetsAt), showForecast ? shortForecast(item)?.0 : nil,
+        .accessibilityValue([percent(Int(item.percent)), resetText(item.resetsAt), showForecast ? shortForecast(item)?.0 : nil,
                              showForecast ? dailyBudget(item)?.text() : nil]
             .compactMap { $0?.nonEmpty }.joined(separator: ", "))
     }
@@ -2567,7 +2571,7 @@ struct Bar: View {
                 } else if showForecast, let b = dailyBudget(item) {
                     BudgetLine(budget: b, size: 10.5, muted: .primary.opacity(0.6))
                 }
-                Text("\(Int(item.percent)) %").font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                Text(percent(Int(item.percent))).font(.system(size: 11.5, weight: .semibold, design: .rounded))
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -3144,7 +3148,7 @@ struct DeskSessionRow: View {
                 Text(s.name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 4)
                 if hot {
-                    Text("\(Int(s.contextPercent)) %").font(.system(size: 10, weight: .bold, design: .rounded))
+                    Text(percent(Int(s.contextPercent))).font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(warn).fixedSize()
                 }
                 Text(statusText).font(.system(size: 10)).opacity(0.65).lineLimit(1)
@@ -3534,7 +3538,7 @@ struct BreakdownSection: View {
                         Text(r.id).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Text(compact(r.tokens)).font(.system(size: 10.5)).opacity(0.6)
-                        Text("\(Int((share * 100).rounded())) %").font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        Text(percent(Int((share * 100).rounded()))).font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .frame(minWidth: 34, alignment: .trailing)
                     }
                     GeometryReader { g in
@@ -3706,7 +3710,7 @@ struct NotificationSettings: View {
     func percentMenu(_ key: String, _ fallback: Int, _ options: [Int], off: Bool = false) -> some View {
         Picker("", selection: store.intDefault(key, fallback)) {
             if off { Text(L("none")).tag(0) }
-            ForEach(options, id: \.self) { Text("\($0) %").tag($0) }
+            ForEach(options, id: \.self) { Text(percent($0)).tag($0) }
         }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
     }
     func hourMenu(_ key: String, _ fallback: Int) -> some View {
@@ -3791,11 +3795,11 @@ struct NotificationSettings: View {
                             prefs.set([60, 70, 80, 85, 90, 95].first { $0 > v } ?? 95, forKey: "ctxWarn2")
                         }
                     })) {
-                        ForEach([40, 50, 60, 70, 75, 80], id: \.self) { Text("\($0) %").tag($0) }
+                        ForEach([40, 50, 60, 70, 75, 80], id: \.self) { Text(percent($0)).tag($0) }
                     }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
                     Text(L("and again at")).opacity(0.6)
                     Picker("", selection: store.intDefault("ctxWarn2", 85)) {
-                        ForEach([60, 70, 80, 85, 90, 95].filter { Double($0) > ContextWarn.first }, id: \.self) { Text("\($0) %").tag($0) }
+                        ForEach([60, 70, 80, 85, 90, 95].filter { Double($0) > ContextWarn.first }, id: \.self) { Text(percent($0)).tag($0) }
                     }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
                     Spacer()
                 }
