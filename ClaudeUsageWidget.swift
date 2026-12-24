@@ -3105,7 +3105,7 @@ struct DeskRing: View {
                 }
                 if showForecast, showBudget, let b = dailyBudget(item) { BudgetLine(budget: b, size: 10, muted: .white.opacity(0.65), short: true) }
             }
-            .lineLimit(1).minimumScaleFactor(0.75)
+            .lineLimit(1).minimumScaleFactor(0.65)   // "runs out Mon 10:08 AM"
         }
         .frame(maxWidth: .infinity)
     }
