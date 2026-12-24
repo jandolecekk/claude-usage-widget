@@ -22,6 +22,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - A session with an open question or permission dialog showed the raw status `waiting` in every language; it now says *waiting for you*, translated.
 - With `--lang <code>` the language menu did nothing. Choosing a language in the app now switches it as usual.
 - Czech: four texts that said something else than the English ones, e.g. *Nová session ho najde v panelu* for "Start the new session from the panel".
+- Czech grammar: *tlak kritické*, *v čt 23:58*, *Otevřít v Terminál* and a forecast without a verb.
 
 ## 1.9.4 — 2026-12-24
 
