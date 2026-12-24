@@ -2,6 +2,11 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## 1.9.5 — 2026-12-24
+
+### Fixed
+- **Notification buttons follow the language.** After you changed the widget's language, the buttons on notifications (*Show the session*, *Copy …*) could stay in the language the widget had started in until its next launch. They now change with the language.
+
 ## 1.9.4 — 2026-12-24
 
 ### Fixed

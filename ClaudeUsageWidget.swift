@@ -8,7 +8,7 @@ import os
 import UniformTypeIdentifiers
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
-let appVersion = "1.9.4"
+let appVersion = "1.9.5"
 let repoSlug = "jandolecekk/claude-usage-widget"
 
 /// --demo: made-up data for screenshots. It keeps its settings in a domain of its own
