@@ -489,10 +489,10 @@ struct ContextInfo {
 
 /// Context window per model. Not stored in the logs. An `autoCompactWindow` set for the model in
 /// `~/.claude/settings.json` (`modelSettings`) wins; otherwise 1M, what Claude Code uses for the 5.x
-/// Opus/Fable/Sonnet models (sessions reached 966k, auto-compact fired at 976k), and 200k for Haiku.
+/// models (sessions reached 966k, auto-compact fired at 976k), and 200k for Haiku 4.5 and older.
 func contextLimit(for model: String) -> Int {
     if let w = ClaudeSettings.autoCompactWindow(for: model) { return w }
-    return model.contains("haiku") ? 200_000 : 1_000_000
+    return model.contains("haiku-4") || model.contains("claude-3") ? 200_000 : 1_000_000
 }
 
 /// Handing a full session over to a fresh one. A handoff skill (a skill whose folder name contains
