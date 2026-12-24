@@ -168,8 +168,14 @@
   "CLAUDE CODE · TODAY": "CLAUDE CODE · HEUTE",
   "tokens": "Token",
   "output": "Ausgabe",
-  "replies": "Antworten",
-  "sessions": "Sessions",
+  "%d replies": {
+    "one": "Antwort",
+    "other": "Antworten"
+  },
+  "%d sessions": {
+    "one": "Session",
+    "other": "Sessions"
+  },
   "7 days": "7 Tage",
   "other (%d)": "andere (%d)",
   "USAGE · 7 DAYS": "NUTZUNG · 7 TAGE",

@@ -6,5 +6,13 @@
   "%d system processes (root) can't be read": {
     "one": "%d system process (root) can't be read",
     "other": "%d system processes (root) can't be read"
+  },
+  "%d replies": {
+    "one": "reply",
+    "other": "replies"
+  },
+  "%d sessions": {
+    "one": "session",
+    "other": "sessions"
   }
 }

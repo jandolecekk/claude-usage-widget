@@ -174,8 +174,16 @@
   "CLAUDE CODE · TODAY": "CLAUDE CODE · DNES",
   "tokens": "tokenů",
   "output": "output",
-  "replies": "odpovědí",
-  "sessions": "sessions",
+  "%d replies": {
+    "one": "odpověď",
+    "few": "odpovědi",
+    "other": "odpovědí"
+  },
+  "%d sessions": {
+    "one": "session",
+    "few": "sessions",
+    "other": "sessions"
+  },
   "7 days": "7 dní",
   "other (%d)": "ostatní (%d)",
   "USAGE · 7 DAYS": "SPOTŘEBA · 7 DNÍ",

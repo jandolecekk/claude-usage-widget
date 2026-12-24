@@ -3500,8 +3500,9 @@ struct TodaySection: View {
             HStack {
                 Stat(value: compact(local.todayTokens), label: L("tokens"))
                 Stat(value: compact(local.todayOutput), label: L("output"))
-                Stat(value: "\(local.todayMessages)", label: L("replies"))
-                Stat(value: "\(local.todaySessions)", label: L("sessions"))
+                // these two labels leave out the number in every language: it stands above them
+                Stat(value: "\(local.todayMessages)", label: L("%d replies", local.todayMessages))
+                Stat(value: "\(local.todaySessions)", label: L("%d sessions", local.todaySessions))
             }
             HStack(alignment: .bottom, spacing: 12) {
                 Sparkline(values: local.daily)
