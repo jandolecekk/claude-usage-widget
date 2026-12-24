@@ -278,5 +278,6 @@
   "%@%%": "%@%%",
   "%@ GB": "%@ GB",
   "%@ MB": "%@ MB",
-  "%@B": "%@ bi"
+  "%@B": "%@ bi",
+  "waiting for you": "espera você"
 }

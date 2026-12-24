@@ -19,6 +19,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - The short session count (*4 · 1 active*) picked the plural by the wrong number, e.g. *4 · 5 aktivní* instead of *aktivních* in Czech.
 - *1 replies* and *1 sessions* under today's numbers now use the singular, in every language.
 - *1 tools* in a subagent's row is now *1 tool* in English and *1 Tool* in German.
+- A session with an open question or permission dialog showed the raw status `waiting` in every language; it now says *waiting for you*, translated.
 
 ## 1.9.4 — 2026-12-24
 

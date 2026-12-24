@@ -3146,6 +3146,7 @@ struct DeskSessionRow: View {
         switch s.status {
         case "busy": return L("working")
         case "shell": return L("command")
+        case "waiting": return L("waiting for you")   // a question or a permission dialog is open
         case "idle": return L("waiting %@", duration(Date().timeIntervalSince(s.updatedAt)))
         default: return s.status
         }
@@ -3241,6 +3242,7 @@ struct SessionRow: View {
         switch s.status {
         case "busy": return L("working")
         case "shell": return L("running a command")
+        case "waiting": return L("waiting for you")   // a question or a permission dialog is open
         case "idle": return L("waiting · %@", duration(Date().timeIntervalSince(s.updatedAt)))
         default: return s.status
         }

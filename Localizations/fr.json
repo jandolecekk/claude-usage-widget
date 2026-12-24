@@ -284,5 +284,6 @@
   "%@%%": "%@ %%",
   "%@ GB": "%@ Go",
   "%@ MB": "%@ Mo",
-  "%@B": "%@ Md"
+  "%@B": "%@ Md",
+  "waiting for you": "vous attend"
 }
