@@ -3152,6 +3152,18 @@ struct DeskSessionRow: View {
         default: return s.status
         }
     }
+    /// The status in the room the name leaves. Without room for the words: just the time of a waiting
+    /// session, a symbol for an open question, and nothing for a working one (its dot says it).
+    var statusLabel: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(statusText)
+            switch s.status {
+            case "idle": Text(duration(Date().timeIntervalSince(s.updatedAt)))
+            case "waiting": Image(systemName: "questionmark.bubble").help(statusText)
+            default: Color.clear.frame(width: 0, height: 0)
+            }
+        }
+    }
     var body: some View {
         let hot = s.context.limit > 0 && s.contextLevel >= 1   // past the first context warning
         let warn = ContextBar(s: s).color
@@ -3164,7 +3176,7 @@ struct DeskSessionRow: View {
                     Text(percent(Int(s.contextPercent))).font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(warn).fixedSize()
                 }
-                Text(statusText).font(.system(size: 10)).opacity(0.65).lineLimit(1)
+                statusLabel.font(.system(size: 10)).opacity(0.65).lineLimit(1)
             }
             if s.context.limit > 0 { ContextBar(s: s).padding(.leading, 13) }
         }
