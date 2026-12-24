@@ -21,6 +21,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - *1 tools* in a subagent's row is now *1 tool* in English and *1 Tool* in German.
 - A session with an open question or permission dialog showed the raw status `waiting` in every language; it now says *waiting for you*, translated.
 - With `--lang <code>` the language menu did nothing. Choosing a language in the app now switches it as usual.
+- Czech: four texts that said something else than the English ones, e.g. *Nová session ho najde v panelu* for "Start the new session from the panel".
 
 ## 1.9.4 — 2026-12-24
 
