@@ -2885,6 +2885,7 @@ struct DesktopCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
+        .id(store.language)   // see WidgetView
         .foregroundStyle(.white)
         .padding(16)
         .frame(width: size.width, height: size.height)
@@ -4053,18 +4054,20 @@ struct WidgetView: View {
 
     /// The popover never grows past the screen: taller content scrolls. The measured height lives
     /// in the store because @State needs the macro plugin (Xcode).
+    /// `.id(language)`: a new language rebuilds every view. SwiftUI skips a view whose input is unchanged,
+    /// so a ring with the same numbers kept its texts in the old language.
     var body: some View {
         if popover {
             let maxH = store.popoverMaxHeight
             ScrollView(.vertical) {
-                panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                panel.id(store.language).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                     if abs(store.panelHeight - h) > 0.5 { store.panelHeight = h }
                 }
             }
             .scrollIndicators(.automatic)
             .frame(width: 320, height: min(store.panelHeight, maxH))
         } else {
-            panel
+            panel.id(store.language)
         }
     }
 
