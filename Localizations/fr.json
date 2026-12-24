@@ -136,7 +136,7 @@
   "New session": "Nouvelle session",
   "Copies the prompt to continue; paste it into a new session in the Claude app": "Copie le prompt pour reprendre ; collez-le dans une nouvelle session de l’app Claude",
   "Opens %@ with a new session that picks up the handoff (the prompt is on the clipboard too)": "Ouvre %@ avec une nouvelle session qui reprend le handoff (le prompt est aussi dans le presse-papiers)",
-  "Time to hand off to a new session": "Il est temps de passer à une nouvelle session",
+  "Time to hand off": "Handoff maintenant",
   "Hand off after this step": "Handoff après l’étape",
   "Auto-compact is close": "L’auto-compact approche",
   "New task, new session": "Nouvelle tâche, nouvelle session",
@@ -159,7 +159,6 @@
   },
   "%d active": "%d en cours",
   "· max context %d%%": "· contexte max %d %%",
-  "%d · %d active": "%d · %d en cours",
   "Week progress": "Progression de la semaine",
   "Limits per model": "Limites par modèle",
   "Claude Code today": "Claude Code aujourd’hui",
@@ -169,8 +168,14 @@
   "CLAUDE CODE · TODAY": "CLAUDE CODE · AUJOURD’HUI",
   "tokens": "tokens",
   "output": "sortie",
-  "replies": "réponses",
-  "sessions": "sessions",
+  "%d replies": {
+    "one": "réponse",
+    "other": "réponses"
+  },
+  "%d sessions": {
+    "one": "session",
+    "other": "sessions"
+  },
   "7 days": "7 jours",
   "other (%d)": {
     "one": "autre (%d)",
@@ -269,5 +274,16 @@
   "Quit widget": "Quitter le widget",
   "Session %d%%": "Session %d %%",
   "Week %d%%": "Semaine %d %%",
-  "%d ag.": "%d ag."
+  "%d ag.": "%d ag.",
+  "The limits API returned an error (HTTP %d).": "L’API des limites a renvoyé une erreur (HTTP %d).",
+  "macOS refused the change. Set it in Settings → Login Items.": "macOS a refusé la modification. Réglez-la dans Réglages → Ouverture.",
+  "cache TTL %d min": "cache valable %d min",
+  "Handoff: %@": "Handoff : %@",
+  "%@ tok": "%@ tok",
+  "Subagent": "Sous-agent",
+  "%@%%": "%@ %%",
+  "%@ GB": "%@ Go",
+  "%@ MB": "%@ Mo",
+  "%@B": "%@ Md",
+  "waiting for you": "vous attend"
 }

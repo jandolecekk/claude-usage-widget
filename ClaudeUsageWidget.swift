@@ -8,7 +8,7 @@ import os
 import UniformTypeIdentifiers
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
-let appVersion = "1.9.4"
+let appVersion = "1.9.5"
 let repoSlug = "jandolecekk/claude-usage-widget"
 
 /// --demo: made-up data for screenshots. It keeps its settings in a domain of its own
@@ -127,7 +127,8 @@ enum Lang {
     }
 
     /// `--lang <code>` (or `--en`): this run only, nothing saved (screenshots, trying a translation).
-    static let override: String? = {
+    /// Choosing a language in the app ends it.
+    nonisolated(unsafe) private static var override: String? = {
         let a = CommandLine.arguments
         if a.contains("--en") { return "en" }
         if let i = a.firstIndex(of: "--lang"), i + 1 < a.count { return a[i + 1] }
@@ -140,7 +141,7 @@ enum Lang {
         set {
             if let newValue { prefs.set(newValue, forKey: "language") }
             else { prefs.removeObject(forKey: "language") }
-            lock.withLock { cached = nil }
+            lock.withLock { override = nil; cached = nil }
         }
     }
 
@@ -393,6 +394,19 @@ extension Date {
     func shown(date: Date.FormatStyle.DateStyle = .omitted, time: Date.FormatStyle.TimeStyle = .shortened) -> String {
         formatted(Date.FormatStyle(date: date, time: time).locale(Lang.locale))
     }
+
+    /// Weekday and time, 12- or 24-hour as the region has it: "Thu 23:58", "Thu 11:58 PM", "čt 23:58".
+    var shownWithWeekday: String {
+        let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("EEEjmm")
+        return f.string(from: self)
+    }
+
+    /// A full hour of the day: "22:00", "10:00 PM".
+    static func shownHour(_ hour: Int) -> String {
+        let f = DateFormatter(); f.locale = Lang.locale; f.timeZone = TimeZone(identifier: "UTC")
+        f.setLocalizedDateFormatFromTemplate("jmm")
+        return f.string(from: Date(timeIntervalSince1970: Double(hour) * 3600))
+    }
 }
 
 /// The language choices as an inline picker: "System (…)" and every language by its own name.
@@ -449,6 +463,7 @@ struct SubagentInfo: Identifiable {
     let start: Date?, end: Date?
     let running: Bool
     let tokens: Int, toolCalls: Int
+    var title: String { description.isEmpty ? L("Subagent") : description }
 }
 
 struct SessionInfo: Identifiable {
@@ -844,7 +859,7 @@ enum SessionScanner {
                 }
             }
             let a = SubagentInfo(id: f.lastPathComponent,
-                                 description: meta["description"] as? String ?? "subagent",
+                                 description: meta["description"] as? String ?? "",
                                  type: meta["agentType"] as? String ?? "", model: prettyModel(model),
                                  start: start, end: end, running: running, tokens: tokens, toolCalls: tools)
             cache[f.path] = (mtime, a)
@@ -855,10 +870,14 @@ enum SessionScanner {
 }
 
 struct AppMem: Identifiable {
-    let id: String          // display name
+    let id: String          // the app's name, or `virtualMachine`
     let bytes: UInt64
     let processes: Int
     let isClaudeCode: Bool
+    /// Stands for the virtual machine process, whose name is a translated text: put in words only when it
+    /// is shown, so it follows a language change.
+    static let virtualMachine = "com.apple.Virtualization.VirtualMachine"
+    var name: String { id == Self.virtualMachine ? L("Virtual machine (Claude Cowork)") : id }
 }
 
 struct MemStats {
@@ -951,7 +970,7 @@ enum MemScanner {
     static func groupName(_ path: String) -> String {
         // Claude Code installs as ~/.local/share/claude/versions/<version>
         if path.contains("/claude/versions/") || (path as NSString).lastPathComponent == "claude" { return "claude" }
-        if path.hasSuffix("com.apple.Virtualization.VirtualMachine") { return L("Virtual machine (Claude Cowork)") }
+        if path.hasSuffix(AppMem.virtualMachine) { return AppMem.virtualMachine }
         if let r = path.range(of: ".app/") {
             let app = String(path[..<r.lowerBound])
             return (app as NSString).lastPathComponent
@@ -961,10 +980,17 @@ enum MemScanner {
     }
 }
 
+/// A percentage as the chosen language writes it: "42%" in English, "42 %" in Czech.
+func percent(_ n: String) -> String { L("%@%%", n) }
+func percent(_ n: Int) -> String { percent("\(n)") }
+
 func gb(_ b: UInt64) -> String {
     let g = Double(b) / 1_073_741_824
-    return g >= 1 ? String(format: "%.1f GB", g) : String(format: "%.0f MB", Double(b) / 1_048_576)
+    return g >= 1 ? L("%@ GB", decimal(g, 1)) : L("%@ MB", decimal(Double(b) / 1_048_576, 0))
 }
+
+/// A number with the decimal separator of the chosen language and region: "1.5", "1,5".
+func decimal(_ d: Double, _ digits: Int) -> String { String(format: "%.\(digits)f", locale: Lang.locale, d) }
 
 @MainActor
 /// The kinds of notification, each with its own switch on the settings page.
@@ -1020,9 +1046,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let c = UNUserNotificationCenter.current()
         c.delegate = self
         c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        registerButtons()
+    }
+
+    /// Registers the usual buttons in the current language: at launch, and again when the language changes.
+    /// Titles from before stay registered, so notifications already in Notification Center keep their copy button.
+    func registerButtons() {
+        guard inBundle else { return }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        copyTitles = Set(([HandoffSupport.command(cwd: home), "/compact"].compactMap { $0 }.map { L("Copy %@", $0) })
-                         + [L("Copy the prompt")])
+        copyTitles.formUnion([HandoffSupport.command(cwd: home), "/compact"].compactMap { $0 }.map { L("Copy %@", $0) })
+        copyTitles.insert(L("Copy the prompt"))
         registerCategories()
     }
 
@@ -1145,7 +1178,9 @@ final class UsageStore: ObservableObject {
     @Published var plan = ""
     @Published var local = LocalStats()
     @Published var updated: Date?
-    @Published var error: String?
+    /// Why the last limits fetch failed (nil: it worked).
+    @Published var failure: WidgetError?
+    var error: String? { failure?.message }
     /// The last limits error needs a new Claude Code login (the panel then offers to open a terminal).
     @Published var needsLogin = false
     @Published var sessions: [SessionInfo] = []
@@ -1345,16 +1380,17 @@ final class UsageStore: ObservableObject {
 
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
-    @Published var loginError: String?
+    @Published var loginFailed = false
 
     func setLaunchAtLogin(_ on: Bool) {
         prefs.set(on, forKey: "openAtLogin")   // the choice itself (see restoreLoginItem)
         if demo { launchAtLogin = on; return }   // the Login Items entry belongs to the installed app
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginError = nil
+            loginFailed = false
         } catch {
-            loginError = error.localizedDescription
+            diag.error("open at login: \(error.localizedDescription)")
+            loginFailed = true
         }
         setLaunchAtLoginState()
     }
@@ -1390,16 +1426,17 @@ final class UsageStore: ObservableObject {
                 if m.pressure >= 4, let top = m.apps.first {
                     let hour = Int(Date().timeIntervalSince1970) / 3600
                     Notifier.shared.send(.memory, key: "mem-\(hour)", title: L("Critical memory pressure"),
-                                         body: L("%@ uses the most (%@). Swap %@.", top.id, gb(top.bytes), gb(m.swap)))
+                                         body: L("%@ uses the most (%@). Swap %@.", top.name, gb(top.bytes), gb(m.swap)))
                 }
             }
         }
     }
 
     @Published var notificationsOn = Notifier.shared.enabled { didSet { Notifier.shared.enabled = notificationsOn } }
-    // refresh() re-creates error texts in the new language
     /// The chosen UI language (a code from `Lang.choices`); nil follows the system.
-    @Published var language = Lang.saved { didSet { Lang.saved = language; refresh() } }
+    @Published var language = Lang.saved {
+        didSet { Lang.saved = language; Notifier.shared.registerButtons() }
+    }
     private var lastStatus: [String: String] = [:]
     private var busySince: [String: Date] = [:]   // sessionId → when it last started working
 
@@ -1523,7 +1560,7 @@ final class UsageStore: ObservableObject {
             let idleCC = sessions.filter { $0.status == "idle" && $0.idleFor > 3600 }
             let idleBytes = idleCC.reduce(UInt64(0)) { $0 + (mem.perPid[$1.pid] ?? 0) }
             var t = L("Memory under pressure (%@, swap %@).", mem.pressureText, gb(mem.swap))
-            if let top = mem.apps.first { t += " " + L("Top: %@ %@.", top.id, gb(top.bytes)) }
+            if let top = mem.apps.first { t += " " + L("Top: %@ %@.", top.name, gb(top.bytes)) }
             if idleBytes > 300_000_000 {
                 t += " " + L("%d sessions idle for over 1 h hold %@ – close them.", idleCC.count, gb(idleBytes))
             }
@@ -1554,7 +1591,7 @@ final class UsageStore: ObservableObject {
             LimitItem(id: "1-weekly_all", kind: "weekly_all", model: nil, percent: 38, resetsAt: weekReset, severity: "normal"),
             LimitItem(id: "2-weekly_scoped", kind: "weekly_scoped", model: "Opus", percent: 21, resetsAt: weekReset, severity: "normal")]
         plan = "Max 5x"
-        updated = now; error = nil
+        updated = now; failure = nil
 
         var l = LocalStats()
         l.todayTokens = 84_300_000; l.todayOutput = 412_000; l.todayMessages = 386; l.todaySessions = 4
@@ -1652,11 +1689,11 @@ final class UsageStore: ObservableObject {
                     LimitHistory.record(r.limits)
                     LimitsCache.write(r.limits, plan: r.plan)   // for --statusline
                     self.limits = r.limits; self.plan = r.plan
-                    self.updated = Date(); self.error = nil; self.needsLogin = false
+                    self.updated = Date(); self.failure = nil; self.needsLogin = false
                     self.limitAlerts()
                 case .failure(let e):
                     diag.error("limits failed: \(e.message)")
-                    self.error = e.message; self.needsLogin = e.needsLogin
+                    self.failure = e; self.needsLogin = e.needsLogin
                 }
             }
             let local = await scanned
@@ -1696,9 +1733,15 @@ enum UpdateCheck {
 }
 
 struct WidgetError: Error {
-    let message: String
-    var tokenStale = false   // the CLI can fix it by refreshing its token (expired / rejected)
-    var needsLogin = false   // only a new `claude` → /login fixes it
+    /// Made each time it is shown, so an error on screen follows a language change.
+    private let text: @Sendable () -> String
+    let tokenStale: Bool   // the CLI can fix it by refreshing its token (expired / rejected)
+    let needsLogin: Bool   // only a new `claude` → /login fixes it
+    var message: String { text() }
+
+    init(message: @autoclosure @escaping @Sendable () -> String, tokenStale: Bool = false, needsLogin: Bool = false) {
+        text = message; self.tokenStale = tokenStale; self.needsLogin = needsLogin
+    }
 }
 
 enum RemoteUsage {
@@ -1746,8 +1789,7 @@ enum RemoteUsage {
     nonisolated(unsafe) private static var rateLimitedUntil: Date?
 
     static func rateLimited(_ until: Date) -> WidgetError {
-        let at = until.shown()
-        return WidgetError(message: L("Claude is rate-limiting usage requests (429). Trying again at %@.", at))
+        WidgetError(message: L("Claude is rate-limiting usage requests (429). Trying again at %@.", until.shown()))
     }
 
     /// Runs `claude auth status` with the desktop app's env token removed, so the CLI uses (and refreshes)
@@ -1770,8 +1812,9 @@ enum RemoteUsage {
         return true
     }
 
+    static var relogin: String { L("run claude in Terminal and /login") }
+
     static func fetchOnce() async -> Swift.Result<Result, WidgetError> {
-        let relogin = L("run claude in Terminal and /login")
         let (login, timedOut) = credentials()
         if timedOut {
             return .failure(WidgetError(message: L("The Keychain isn't answering (maybe an access prompt is waiting). Will try again.")))
@@ -1808,10 +1851,11 @@ enum RemoteUsage {
             if (resp as? HTTPURLResponse)?.statusCode == 401 {
                 return .failure(WidgetError(message: L("Token rejected (401) – %@", relogin), tokenStale: true, needsLogin: true))
             }
-            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200,
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let arr = json["limits"] as? [[String: Any]] else {
-                return .failure(WidgetError(message: "API HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)"))
+                return .failure(WidgetError(message: L("The limits API returned an error (HTTP %d).", status)))
             }
             let iso = ISO8601DateFormatter()
             iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -2009,9 +2053,9 @@ enum LocalScanner {
 
 func compact(_ n: Int) -> String {
     let d = Double(n)
-    if d >= 1e9 { return String(format: "%.1fB", d / 1e9) }
-    if d >= 1e6 { return String(format: "%.1fM", d / 1e6) }
-    if d >= 1e3 { return String(format: "%.0fk", d / 1e3) }
+    if d >= 1e9 { return L("%@B", decimal(d / 1e9, 1)) }
+    if d >= 1e6 { return decimal(d / 1e6, 1) + "M" }
+    if d >= 1e3 { return decimal(d / 1e3, 0) + "k" }
     return "\(n)"
 }
 
@@ -2024,8 +2068,7 @@ func resetText(_ d: Date?) -> String {
         let left = h > 0 ? L("%d h %d min", h, m) : L("%d min", m)
         return L("resets in %@", left)
     }
-    let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEE H:mm"
-    return L("resets %@", f.string(from: d))
+    return L("resets %@", d.shownWithWeekday)
 }
 
 extension String { var nonEmpty: String? { isEmpty ? nil : self } }
@@ -2056,13 +2099,13 @@ extension UsageStore {
         case "icon":
             if stale { out.append(MenuBarPart(text: " ?", color: .tertiaryLabelColor)) }
         case "weekly":
-            out.append(MenuBarPart(text: " " + number(weekly) + "%" + mark, color: color(weekly)))
+            out.append(MenuBarPart(text: " " + percent(number(weekly)) + mark, color: color(weekly)))
         case "both":
             out.append(MenuBarPart(text: " " + number(session), color: color(session)))
             out.append(MenuBarPart(text: " · ", color: .tertiaryLabelColor))
-            out.append(MenuBarPart(text: number(weekly) + "%" + mark, color: color(weekly)))
+            out.append(MenuBarPart(text: percent(number(weekly)) + mark, color: color(weekly)))
         default:
-            out.append(MenuBarPart(text: " " + number(session) + "%" + mark, color: color(session)))
+            out.append(MenuBarPart(text: " " + percent(number(session)) + mark, color: color(session)))
         }
         if mem.pressure >= 2 {
             out.append(MenuBarPart(text: " ▲", color: mem.pressure >= 4 ? .systemRed : .systemOrange, kind: .mark))
@@ -2256,13 +2299,12 @@ enum StatusLine {
 
         if let p = input.contextPercent {
             let level = p >= ContextWarn.second ? 2 : p >= ContextWarn.first ? 1 : 0
-            var s = paint("ctx \(Int(p.rounded()))%", level == 2 ? .alert : level == 1 ? .warn : .context)
+            var s = paint("ctx " + percent(Int(p.rounded())), level == 2 ? .alert : level == 1 ? .warn : .context)
             if level >= 1, let cmd = handoff { s += " " + paint("→ \(cmd)", level == 2 ? .alert : .warn) }
             else if level == 2 { s += " " + paint("→ /compact", .alert) }
             parts.append(s)
         }
 
-        let f = DateFormatter(); f.locale = Lang.locale
         guard let cache else {
             parts.append(paint(L("limits ? (start ClaudeUsage)"), .dim))
             return parts.joined(separator: " · ")
@@ -2272,12 +2314,11 @@ enum StatusLine {
         func limit(_ name: String, _ l: LimitsCache.Limit?) -> String {
             // a window that has reset since the fetch: the cached percent no longer says anything
             guard let l, (l.resetsAt ?? .distantFuture) > now else { return paint("\(name) ?", .dim) }
-            let text = "\(name) \(Int(l.percent.rounded()))%"
+            let text = name + " " + percent(Int(l.percent.rounded()))
             if stale { return paint(text, .dim) }
             var s = paint(text, l.percent >= 90 ? .alert : l.percent >= 70 ? .warn : .limit)
             if let hit = l.runsOutAt, hit > now, hit < (l.resetsAt ?? .distantFuture) {
-                f.dateFormat = l.kind == "session" ? "H:mm" : "EEE H:mm"
-                s += " " + paint(L("↘ runs out %@", f.string(from: hit)), .warn)
+                s += " " + paint(L("↘ runs out %@", l.kind == "session" ? hit.shown() : hit.shownWithWeekday), .warn)
             }
             return s
         }
@@ -2366,8 +2407,7 @@ func shortForecast(_ item: LimitItem) -> (String, Bool)? {
     guard let hit = limitHit(item) else { return nil }
     if hit == .distantFuture { return (L("lasts at this pace"), false) }
     if item.kind == "session" { return (L("runs out at %@", hit.shown()), true) }
-    let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEE H:mm"
-    return (L("runs out %@", f.string(from: hit)), true)
+    return (L("runs out %@", hit.shownWithWeekday), true)
 }
 
 func forecast(_ item: LimitItem) -> String? {
@@ -2376,9 +2416,8 @@ func forecast(_ item: LimitItem) -> String? {
     if item.kind == "session" {
         return L("At this pace you'll hit the limit at %@", hit.shown())
     }
-    let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEE H:mm"
     let name = item.model.map { L("the weekly %@ limit", $0) } ?? L("the weekly limit")
-    return L("At this pace %@ runs out on %@", name, f.string(from: hit))
+    return L("At this pace %@ runs out on %@", name, hit.shownWithWeekday)
 }
 
 func usageColor(_ p: Double) -> Color {
@@ -2422,7 +2461,7 @@ struct Ring: View {
         // VoiceOver: one element, "Session (5 h): 27 %, resets in 3 h 23 min, lasts at this pace"
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.label)
-        .accessibilityValue(["\(Int(item.percent)) %", resetText(item.resetsAt), showForecast ? shortForecast(item)?.0 : nil,
+        .accessibilityValue([percent(Int(item.percent)), resetText(item.resetsAt), showForecast ? shortForecast(item)?.0 : nil,
                              showForecast ? dailyBudget(item)?.text() : nil]
             .compactMap { $0?.nonEmpty }.joined(separator: ", "))
     }
@@ -2544,7 +2583,7 @@ struct Bar: View {
                 } else if showForecast, let b = dailyBudget(item) {
                     BudgetLine(budget: b, size: 10.5, muted: .primary.opacity(0.6))
                 }
-                Text("\(Int(item.percent)) %").font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                Text(percent(Int(item.percent))).font(.system(size: 11.5, weight: .semibold, design: .rounded))
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -2640,7 +2679,7 @@ struct SubagentRow: View {
                 .font(.system(size: 10)).foregroundStyle(a.running ? Color.green : Color.primary.opacity(0.4))
                 .symbolEffect(.rotate, isActive: a.running)
             VStack(alignment: .leading, spacing: 1) {
-                Text(a.description).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Text(a.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
                 Text([a.type, a.model].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 10)).opacity(0.6).lineLimit(1)
             }
@@ -2677,7 +2716,7 @@ struct ContextBar: View {
                     .help(L("Cache expired – the next message re-reads the whole context"))
             }
         }
-        .help(L("Context %d%%", Int(s.contextPercent)) + " · \(s.context.model) · cache TTL \(Int(s.context.cacheTTL / 60)) min")
+        .help(L("Context %d%%", Int(s.contextPercent)) + " · \(s.context.model) · " + L("cache TTL %d min", Int(s.context.cacheTTL / 60)))
     }
 }
 
@@ -2721,7 +2760,7 @@ struct MemorySection: View {
                     Circle().fill(pressureColor).frame(width: 7, height: 7)
                     Text(L("pressure %@", m.pressureText)).font(.system(size: 10.5)).foregroundStyle(pressureColor).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(String(format: "%.1f / %.0f GB", Double(m.used) / 1_073_741_824, Double(m.total) / 1_073_741_824))
+                    Text(decimal(Double(m.used) / 1_073_741_824, 1) + " / " + L("%@ GB", decimal(Double(m.total) / 1_073_741_824, 0)))
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded)).lineLimit(1).fixedSize()
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.4)
                         .rotationEffect(.degrees(store.memOpen ? 90 : 0))
@@ -2754,7 +2793,7 @@ struct MemorySection: View {
                 VStack(spacing: 6) {
                     ForEach(m.apps.prefix(8)) { a in
                         HStack(spacing: 6) {
-                            Text(a.id).font(.system(size: 11, weight: a.isClaudeCode ? .semibold : .regular)).lineLimit(1)
+                            Text(a.name).font(.system(size: 11, weight: a.isClaudeCode ? .semibold : .regular)).lineLimit(1)
                                 .foregroundStyle(a.isClaudeCode ? usageColor(0) : Color.primary)
                             if a.processes > 1 {
                                 Text("\(a.processes)×").font(.system(size: 10)).opacity(0.6)
@@ -2876,6 +2915,7 @@ struct DesktopCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
+        .id(store.language)   // see WidgetView
         .foregroundStyle(.white)
         .padding(16)
         .frame(width: size.width, height: size.height)
@@ -3028,7 +3068,7 @@ struct DeskLimits: View {
                 }.opacity(store.error == nil ? 1 : 0.45)
                 if let e = store.error {
                     Label(e, systemImage: "exclamationmark.triangle.fill").labelStyle(TightLabel())
-                        .font(.system(size: 10)).lineLimit(2).opacity(0.8)
+                        .font(.system(size: 10)).lineLimit(3).fixedSize(horizontal: false, vertical: true).opacity(0.8)
                 }
             }
         }
@@ -3065,7 +3105,7 @@ struct DeskRing: View {
                 }
                 if showForecast, showBudget, let b = dailyBudget(item) { BudgetLine(budget: b, size: 10, muted: .white.opacity(0.65), short: true) }
             }
-            .lineLimit(1).minimumScaleFactor(0.75)
+            .lineLimit(1).minimumScaleFactor(0.65)   // "runs out Mon 10:08 AM"
         }
         .frame(maxWidth: .infinity)
     }
@@ -3107,8 +3147,21 @@ struct DeskSessionRow: View {
         switch s.status {
         case "busy": return L("working")
         case "shell": return L("command")
+        case "waiting": return L("waiting for you")   // a question or a permission dialog is open
         case "idle": return L("waiting %@", duration(Date().timeIntervalSince(s.updatedAt)))
         default: return s.status
+        }
+    }
+    /// The status in the room the name leaves. Without room for the words: just the time of a waiting
+    /// session, a symbol for an open question, and nothing for a working one (its dot says it).
+    var statusLabel: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(statusText)
+            switch s.status {
+            case "idle": Text(duration(Date().timeIntervalSince(s.updatedAt)))
+            case "waiting": Image(systemName: "questionmark.bubble").help(statusText)
+            default: Color.clear.frame(width: 0, height: 0)
+            }
         }
     }
     var body: some View {
@@ -3120,10 +3173,10 @@ struct DeskSessionRow: View {
                 Text(s.name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 4)
                 if hot {
-                    Text("\(Int(s.contextPercent)) %").font(.system(size: 10, weight: .bold, design: .rounded))
+                    Text(percent(Int(s.contextPercent))).font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(warn).fixedSize()
                 }
-                Text(statusText).font(.system(size: 10)).opacity(0.65).lineLimit(1)
+                statusLabel.font(.system(size: 10)).opacity(0.65).lineLimit(1)
             }
             if s.context.limit > 0 { ContextBar(s: s).padding(.leading, 13) }
         }
@@ -3146,9 +3199,9 @@ struct DeskMemory: View {
         VStack(alignment: .leading, spacing: mode == .compact ? 6 : 9) {
             DeskHeader(symbol: "memorychip", tint: pc, title: L("Memory"), badge: m.pressureText, badgeTint: pc)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: "%.1f", Double(m.used) / 1_073_741_824))
+                Text(decimal(Double(m.used) / 1_073_741_824, 1))
                     .font(.system(size: mode == .compact ? 18 : 24, weight: .semibold, design: .rounded))
-                Text("/ \(Int((Double(m.total) / 1_073_741_824).rounded())) GB").font(.system(size: 11)).opacity(0.6)
+                Text("/ " + L("%@ GB", decimal(Double(m.total) / 1_073_741_824, 0))).font(.system(size: 11)).opacity(0.6)
                 Spacer(minLength: 4)
                 Text(gb(m.swap)).font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(m.swap > 4_000_000_000 ? Color.orange : Color.white)
@@ -3159,7 +3212,7 @@ struct DeskMemory: View {
                 VStack(spacing: 4) {
                     ForEach(m.apps.prefix(3)) { a in
                         HStack {
-                            Text(a.id).font(.system(size: 10.5)).lineLimit(1)
+                            Text(a.name).font(.system(size: 10.5)).lineLimit(1)
                                 .foregroundStyle(a.isClaudeCode ? usageColor(0) : Color.white)
                             Spacer()
                             Text(gb(a.bytes)).font(.system(size: 10.5, weight: .medium, design: .rounded))
@@ -3202,6 +3255,7 @@ struct SessionRow: View {
         switch s.status {
         case "busy": return L("working")
         case "shell": return L("running a command")
+        case "waiting": return L("waiting for you")   // a question or a permission dialog is open
         case "idle": return L("waiting · %@", duration(Date().timeIntervalSince(s.updatedAt)))
         default: return s.status
         }
@@ -3236,7 +3290,7 @@ struct SessionRow: View {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(duration(Date().timeIntervalSince(s.startedAt)) + (ram > 0 ? " · " + gb(ram) : ""))
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        Text(compact(tokens) + " tok" + (s.subagents.isEmpty ? "" : " · " + (running > 0 ? "\(running)/" : "") + L("%d ag.", s.subagents.count)))
+                        Text(L("%@ tok", compact(tokens)) + (s.subagents.isEmpty ? "" : " · " + (running > 0 ? "\(running)/" : "") + L("%d ag.", s.subagents.count)))
                             .font(.system(size: 10)).opacity(0.6)
                     }
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.4)
@@ -3279,7 +3333,7 @@ struct SessionRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: s.handoffCommand != nil ? "arrow.right.doc.on.clipboard" : "rectangle.stack.badge.minus")
                     Text(s.handoffCommand != nil
-                         ? (s.contextLevel >= 2 ? L("Time to hand off to a new session")
+                         ? (s.contextLevel >= 2 ? L("Time to hand off")
                                                 : L("Hand off after this step"))
                          : (s.contextLevel >= 2 ? L("Auto-compact is close")
                                                 : L("New task, new session")))
@@ -3325,7 +3379,7 @@ struct HandoffLine: View {
     var body: some View {
         Label(text, systemImage: icon).lineLimit(1).font(.system(size: 10)).foregroundStyle(tint)
             .padding(.leading, 15)
-            .help("Handoff: \(h.title)\n\(h.fileName) · " + L("%@ ago", duration(Date().timeIntervalSince(h.created))))
+            .help(L("Handoff: %@", h.title) + "\n\(h.fileName) · " + L("%@ ago", duration(Date().timeIntervalSince(h.created))))
     }
 }
 
@@ -3386,7 +3440,7 @@ struct SessionsSection: View {
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 4) { counts; ctx }
                                 HStack(spacing: 4) {
-                                    Text(L("%d · %d active", store.sessions.count, busy))
+                                    Text("\(store.sessions.count) · " + L("%d active", busy))
                                         .font(.system(size: 10.5)).opacity(0.75).lineLimit(1)
                                     ctx
                                 }
@@ -3461,8 +3515,9 @@ struct TodaySection: View {
             HStack {
                 Stat(value: compact(local.todayTokens), label: L("tokens"))
                 Stat(value: compact(local.todayOutput), label: L("output"))
-                Stat(value: "\(local.todayMessages)", label: L("replies"))
-                Stat(value: "\(local.todaySessions)", label: L("sessions"))
+                // these two labels leave out the number in every language: it stands above them
+                Stat(value: "\(local.todayMessages)", label: L("%d replies", local.todayMessages))
+                Stat(value: "\(local.todaySessions)", label: L("%d sessions", local.todaySessions))
             }
             HStack(alignment: .bottom, spacing: 12) {
                 Sparkline(values: local.daily)
@@ -3510,7 +3565,7 @@ struct BreakdownSection: View {
                         Text(r.id).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Text(compact(r.tokens)).font(.system(size: 10.5)).opacity(0.6)
-                        Text("\(Int((share * 100).rounded())) %").font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        Text(percent(Int((share * 100).rounded()))).font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .frame(minWidth: 34, alignment: .trailing)
                     }
                     GeometryReader { g in
@@ -3612,7 +3667,7 @@ struct MenuBarPreview: View {
             .padding(.horizontal, 7).padding(.vertical, 2.5)
             .background(Color.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             Image(systemName: "wifi").font(.system(size: 11, weight: .semibold)).opacity(0.45)
-            Text(Date().formatted(date: .omitted, time: .shortened)).font(.system(size: 11.5, weight: .medium)).opacity(0.45)
+            Text(Date().shown()).font(.system(size: 11.5, weight: .medium)).opacity(0.45)
         }
         .padding(.horizontal, 10).frame(height: 30)
         .background(Color.primary.opacity(0.05))
@@ -3682,12 +3737,12 @@ struct NotificationSettings: View {
     func percentMenu(_ key: String, _ fallback: Int, _ options: [Int], off: Bool = false) -> some View {
         Picker("", selection: store.intDefault(key, fallback)) {
             if off { Text(L("none")).tag(0) }
-            ForEach(options, id: \.self) { Text("\($0) %").tag($0) }
+            ForEach(options, id: \.self) { Text(percent($0)).tag($0) }
         }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
     }
     func hourMenu(_ key: String, _ fallback: Int) -> some View {
         Picker("", selection: store.intDefault(key, fallback)) {
-            ForEach(0..<24, id: \.self) { Text(String(format: "%d:00", $0)).tag($0) }
+            ForEach(0..<24, id: \.self) { Text(Date.shownHour($0)).tag($0) }
         }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
     }
     /// The settings under a switch: indented under its title, shown only while it is on.
@@ -3748,7 +3803,7 @@ struct NotificationSettings: View {
                     detail {
                         Text(L("Only after working at least")).opacity(0.6)
                         Picker("", selection: store.intDefault("finishedAfterMin", 2)) {
-                            ForEach([1, 2, 5, 10, 30], id: \.self) { Text("\($0) min").tag($0) }
+                            ForEach([1, 2, 5, 10, 30], id: \.self) { Text(L("%d min", $0)).tag($0) }
                         }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
                         Spacer()
                     }
@@ -3767,11 +3822,11 @@ struct NotificationSettings: View {
                             prefs.set([60, 70, 80, 85, 90, 95].first { $0 > v } ?? 95, forKey: "ctxWarn2")
                         }
                     })) {
-                        ForEach([40, 50, 60, 70, 75, 80], id: \.self) { Text("\($0) %").tag($0) }
+                        ForEach([40, 50, 60, 70, 75, 80], id: \.self) { Text(percent($0)).tag($0) }
                     }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
                     Text(L("and again at")).opacity(0.6)
                     Picker("", selection: store.intDefault("ctxWarn2", 85)) {
-                        ForEach([60, 70, 80, 85, 90, 95].filter { Double($0) > ContextWarn.first }, id: \.self) { Text("\($0) %").tag($0) }
+                        ForEach([60, 70, 80, 85, 90, 95].filter { Double($0) > ContextWarn.first }, id: \.self) { Text(percent($0)).tag($0) }
                     }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
                     Spacer()
                 }
@@ -3965,15 +4020,15 @@ struct SettingsView: View {
                     SettingsRow(symbol: "power", tint: .green, title: L("Open at login")) {
                         MiniSwitch(on: Binding(get: { store.launchAtLogin }, set: { store.setLaunchAtLogin($0) }), label: L("Open at login"))
                     }
-                    if store.loginNeedsApproval || store.loginError != nil {
+                    if store.loginNeedsApproval || store.loginFailed {
                         VStack(alignment: .leading, spacing: 3) {
                             if store.loginNeedsApproval {
                                 Button(L("Allow it in Settings → Login Items")) {
                                     SMAppService.openSystemSettingsLoginItems()
                                 }.buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(.orange)
                             }
-                            if let e = store.loginError {
-                                Text(e).font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            if store.loginFailed {
+                                Text(L("macOS refused the change. Set it in Settings → Login Items.")).font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                             }
                         }.padding(.leading, 40).padding(.bottom, 7)
                     }
@@ -4044,18 +4099,20 @@ struct WidgetView: View {
 
     /// The popover never grows past the screen: taller content scrolls. The measured height lives
     /// in the store because @State needs the macro plugin (Xcode).
+    /// `.id(language)`: a new language rebuilds every view. SwiftUI skips a view whose input is unchanged,
+    /// so a ring with the same numbers kept its texts in the old language.
     var body: some View {
         if popover {
             let maxH = store.popoverMaxHeight
             ScrollView(.vertical) {
-                panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                panel.id(store.language).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                     if abs(store.panelHeight - h) > 0.5 { store.panelHeight = h }
                 }
             }
             .scrollIndicators(.automatic)
             .frame(width: 320, height: min(store.panelHeight, maxH))
         } else {
-            panel
+            panel.id(store.language)
         }
     }
 
@@ -4643,7 +4700,7 @@ struct Main {
             for x in sessions {
                 print("\(x.status)\t\(x.name)\t\(x.folder)\tup \(duration(Date().timeIntervalSince(x.startedAt)))\t\(compact(local.perSession[x.id] ?? 0)) tok\t\(x.subagents.count) agents\tctx \(compact(x.context.tokens))/\(compact(x.context.limit)) \(Int(x.contextPercent))% ttl \(Int(x.context.cacheTTL/60))m\(x.cacheExpired ? " EXPIRED" : "")")
                 for a in x.subagents.prefix(3) {
-                    print("    \(a.running ? "RUN" : "done")\t\(a.description)\t\(a.model)\t\(a.start.map { duration((a.end ?? $0).timeIntervalSince($0)) } ?? "-")\t\(compact(a.tokens)) tok\t\(a.toolCalls) tools")
+                    print("    \(a.running ? "RUN" : "done")\t\(a.title)\t\(a.model)\t\(a.start.map { duration((a.end ?? $0).timeIntervalSince($0)) } ?? "-")\t\(compact(a.tokens)) tok\t\(a.toolCalls) tools")
                 }
             }
             let hs = Date()
@@ -4661,7 +4718,7 @@ struct Main {
             print("shortcut ⌃⌥U: " + (HotKey(keyCode: kVK_ANSI_U, modifiers: controlKey | optionKey) {} != nil ? "registers" : "can't be registered (another app holds it)"))
             let m = MemScanner.scan()
             print("mem used \(gb(m.used))/\(gb(m.total)) app \(gb(m.app)) wired \(gb(m.wired)) compr \(gb(m.compressed)) swap \(gb(m.swap)) pressure \(m.pressure) unreadable \(m.unreadable)")
-            for a in m.apps.prefix(10) { print("  \(gb(a.bytes))\t\(a.processes)x\t\(a.id)") }
+            for a in m.apps.prefix(10) { print("  \(gb(a.bytes))\t\(a.processes)x\t\(a.name)") }
             let done = DispatchSemaphore(value: 0)
             Task.detached {
                 switch await RemoteUsage.fetch() {

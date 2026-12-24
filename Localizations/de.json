@@ -43,7 +43,7 @@
   "run claude in Terminal and /login": "starte claude im Terminal und gib /login ein",
   "The Keychain isn't answering (maybe an access prompt is waiting). Will try again.": "Der Schlüsselbund antwortet nicht (vielleicht wartet eine Zugriffsabfrage). Neuer Versuch folgt.",
   "Claude Code login not found – %@": "Claude Code-Login nicht gefunden – %@",
-  "Claude Code CLI login ended – %@": "Claude Code CLI-Login abgelaufen – %@",
+  "Claude Code CLI login ended – %@": "Claude Code CLI-Login beendet – %@",
   "Token expired – %@": "Token abgelaufen – %@",
   "Token rejected (401) – %@": "Token abgelehnt (401) – %@",
   "Can't reach Anthropic (offline?). Trying again in 5 min.": "Anthropic nicht erreichbar (offline?). Neuer Versuch in 5 min.",
@@ -85,7 +85,10 @@
   "How much of the limit you can use a day so it lasts until the reset.": "Wie viel vom Limit du pro Tag nutzen kannst, damit es bis zum Reset reicht.",
   "Week – progress": "Woche – Verlauf",
   "- - even pace": "- - gleichmäßiges Tempo",
-  "%@ tok · %d tools": "%@ tok · %d Tools",
+  "%@ tok · %d tools": {
+    "one": "%@ tok · %d Tool",
+    "other": "%@ tok · %d Tools"
+  },
   "Cache expired – the next message re-reads the whole context": "Cache abgelaufen – die nächste Nachricht liest den ganzen Kontext neu",
   "Context %d%%": "Kontext %d %%",
   "MAC · MEMORY": "MAC · SPEICHER",
@@ -133,7 +136,7 @@
   "New session": "Neue Session",
   "Copies the prompt to continue; paste it into a new session in the Claude app": "Kopiert den Prompt zum Weitermachen; füge ihn in eine neue Session in der Claude-App ein",
   "Opens %@ with a new session that picks up the handoff (the prompt is on the clipboard too)": "Öffnet %@ mit einer neuen Session, die den Handoff übernimmt (der Prompt ist auch in der Zwischenablage)",
-  "Time to hand off to a new session": "Zeit für die Übergabe",
+  "Time to hand off": "Zeit für die Übergabe",
   "Hand off after this step": "Danach übergeben",
   "Auto-compact is close": "Auto-Compact steht bevor",
   "New task, new session": "Neue Aufgabe, neue Session",
@@ -159,7 +162,6 @@
     "other": "%d aktiv"
   },
   "· max context %d%%": "· max. Kontext %d %%",
-  "%d · %d active": "%d · %d aktiv",
   "Week progress": "Wochenverlauf",
   "Limits per model": "Limits pro Modell",
   "Claude Code today": "Claude Code heute",
@@ -169,8 +171,14 @@
   "CLAUDE CODE · TODAY": "CLAUDE CODE · HEUTE",
   "tokens": "Token",
   "output": "Ausgabe",
-  "replies": "Antworten",
-  "sessions": "Sessions",
+  "%d replies": {
+    "one": "Antwort",
+    "other": "Antworten"
+  },
+  "%d sessions": {
+    "one": "Session",
+    "other": "Sessions"
+  },
   "7 days": "7 Tage",
   "other (%d)": "andere (%d)",
   "USAGE · 7 DAYS": "NUTZUNG · 7 TAGE",
@@ -266,5 +274,16 @@
   "Quit widget": "Widget beenden",
   "Session %d%%": "Session %d %%",
   "Week %d%%": "Woche %d %%",
-  "%d ag.": "%d Ag."
+  "%d ag.": "%d Ag.",
+  "The limits API returned an error (HTTP %d).": "Die Limit-API meldet einen Fehler (HTTP %d).",
+  "macOS refused the change. Set it in Settings → Login Items.": "macOS hat die Änderung abgelehnt. Stell es in Systemeinstellungen → Anmeldeobjekte ein.",
+  "cache TTL %d min": "Cache gültig für %d min",
+  "Handoff: %@": "Handoff: %@",
+  "%@ tok": "%@ tok",
+  "Subagent": "Subagent",
+  "%@%%": "%@ %%",
+  "%@ GB": "%@ GB",
+  "%@ MB": "%@ MB",
+  "%@B": "%@ Mrd.",
+  "waiting for you": "wartet auf dich"
 }

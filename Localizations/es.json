@@ -43,7 +43,7 @@
   "run claude in Terminal and /login": "ejecuta claude en Terminal y /login",
   "The Keychain isn't answering (maybe an access prompt is waiting). Will try again.": "El Llavero no responde (quizá espera un diálogo de acceso). Se volverá a intentar.",
   "Claude Code login not found – %@": "No hay login de Claude Code – %@",
-  "Claude Code CLI login ended – %@": "El login de Claude Code CLI ha caducado – %@",
+  "Claude Code CLI login ended – %@": "El login de Claude Code CLI ha terminado – %@",
   "Token expired – %@": "Token caducado – %@",
   "Token rejected (401) – %@": "Token rechazado (401) – %@",
   "Can't reach Anthropic (offline?). Trying again in 5 min.": "No se puede conectar con Anthropic (¿sin conexión?). Nuevo intento en 5 min.",
@@ -133,7 +133,7 @@
   "New session": "Nueva sesión",
   "Copies the prompt to continue; paste it into a new session in the Claude app": "Copia el prompt para continuar; pégalo en una sesión nueva de la app Claude",
   "Opens %@ with a new session that picks up the handoff (the prompt is on the clipboard too)": "Abre %@ con una sesión nueva que retoma el handoff (el prompt también está en el portapapeles)",
-  "Time to hand off to a new session": "Hora de pasar a una sesión nueva",
+  "Time to hand off": "Hora del handoff",
   "Hand off after this step": "Handoff tras este paso",
   "Auto-compact is close": "El auto-compact está cerca",
   "New task, new session": "Tarea nueva, sesión nueva",
@@ -159,7 +159,6 @@
     "other": "%d activas"
   },
   "· max context %d%%": "· contexto máx. %d %%",
-  "%d · %d active": "%d · %d en curso",
   "Week progress": "Progreso semanal",
   "Limits per model": "Límites por modelo",
   "Claude Code today": "Claude Code hoy",
@@ -169,8 +168,14 @@
   "CLAUDE CODE · TODAY": "CLAUDE CODE · HOY",
   "tokens": "tokens",
   "output": "salida",
-  "replies": "respuestas",
-  "sessions": "sesiones",
+  "%d replies": {
+    "one": "respuesta",
+    "other": "respuestas"
+  },
+  "%d sessions": {
+    "one": "sesión",
+    "other": "sesiones"
+  },
   "7 days": "7 días",
   "other (%d)": "otros (%d)",
   "USAGE · 7 DAYS": "USO · 7 DÍAS",
@@ -266,5 +271,16 @@
   "Quit widget": "Salir del widget",
   "Session %d%%": "Sesión %d %%",
   "Week %d%%": "Semana %d %%",
-  "%d ag.": "%d ag."
+  "%d ag.": "%d ag.",
+  "The limits API returned an error (HTTP %d).": "La API de límites devolvió un error (HTTP %d).",
+  "macOS refused the change. Set it in Settings → Login Items.": "macOS rechazó el cambio. Configúralo en Ajustes → Ítems de inicio.",
+  "cache TTL %d min": "la caché dura %d min",
+  "Handoff: %@": "Handoff: %@",
+  "%@ tok": "%@ tok",
+  "Subagent": "Subagente",
+  "%@%%": "%@ %%",
+  "%@ GB": "%@ GB",
+  "%@ MB": "%@ MB",
+  "%@B": "%@ mil M",
+  "waiting for you": "te espera"
 }

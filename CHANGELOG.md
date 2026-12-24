@@ -2,6 +2,33 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## 1.9.5 — 2026-12-24
+
+### Fixed
+- **The whole panel changes language at once.** After a language change the lines under the limit rings, the week chart, today's numbers and parts of the desktop card could stay in the old language until their numbers changed. The panel and the desktop card are now redrawn as a whole.
+- **Notification buttons follow the language.** After you changed the widget's language, the buttons on notifications (*Show the session*, *Copy …*) could stay in the language the widget had started in until its next launch. They now change with the language.
+- **The virtual machine in the memory list** (*Virtual machine (Claude Cowork)*) kept the old language for up to 10 seconds after a language change.
+- **Error messages follow the language.** An error about the limits (in the panel, on the desktop card and in the menu bar tooltip) was kept as finished text and could stay in the old language. Changing the language also no longer asks the API for the limits again.
+- An unexpected answer from the limits API is a translated sentence instead of `API HTTP 500`.
+- When macOS refuses to change *Open at login*, the settings say so in your language; the system's own message goes to the log.
+- Bits that were always English can be translated: the cache time in the context tooltip, the handoff tooltip, *tok* in a session row, a subagent without a description, and the minutes in the notification settings.
+- **Percentages are written the way your language writes them** everywhere, also in the menu bar and the status line: `42%` in English, Italian and Portuguese, `42 %` in Czech, German, Spanish and French. Some places had it the other way round.
+- **Numbers use the decimal separator of your language and region** (`21,0 GB`, `84,3M`), and French shows memory in *Go* and *Mo*.
+- A billion tokens is no longer `1.2B` in languages where that reads as something else: *1,2 mld.*, *1,2 Mrd.*, *1,2 mil M*, *1,2 Md*, *1,2 bi*.
+- **Reset times and quiet hours follow your region's clock.** They were always in 24 hours (*Tue 18:55*) while other times in the panel already used 12 hours where that is usual. The clock in the menu bar preview follows the chosen language too.
+- The short session count (*4 · 1 active*) picked the plural by the wrong number, e.g. *4 · 5 aktivní* instead of *aktivních* in Czech.
+- *1 replies* and *1 sessions* under today's numbers now use the singular, in every language.
+- *1 tools* in a subagent's row is now *1 tool* in English and *1 Tool* in German.
+- A session with an open question or permission dialog showed the raw status `waiting` in every language; it now says *waiting for you*, translated.
+- With `--lang <code>` the language menu did nothing. Choosing a language in the app now switches it as usual.
+- Czech: four texts that said something else than the English ones, e.g. *Nová session ho najde v panelu* for "Start the new session from the panel".
+- Czech grammar: *tlak kritické*, *v čt 23:58*, *Otevřít v Terminál* and a forecast without a verb.
+- Czech: *menu bar* and *output* were left in English, notifications had two names, and the Login Items page now has the name macOS gives it.
+- German and Spanish said that an ended login had expired.
+- **Texts cut off with "…"**: *Time to hand off* next to the copy button (every language but German), *Hand off after this step* and *lasts at this pace* in Czech, and a subagent's name in Portuguese.
+- The desktop card cut a session's status off (*waiting 1 h…*, *wo…*). Without room for the words it now shows just the waiting time, or lets the coloured dot say it.
+- An error on the desktop card was cut to one line; it now wraps.
+
 ## 1.9.4 — 2026-12-24
 
 ### Fixed

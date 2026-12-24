@@ -85,7 +85,7 @@
   "How much of the limit you can use a day so it lasts until the reset.": "Quanto do limite você pode usar por dia para ele durar até a renovação.",
   "Week – progress": "Semana – progresso",
   "- - even pace": "- - ritmo constante",
-  "%@ tok · %d tools": "%@ tok · %d ferram.",
+  "%@ tok · %d tools": "%@ tok · %d ferr.",
   "Cache expired – the next message re-reads the whole context": "Cache expirado – a próxima mensagem relê todo o contexto",
   "Context %d%%": "Contexto %d%%",
   "MAC · MEMORY": "MAC · MEMÓRIA",
@@ -133,7 +133,7 @@
   "New session": "Nova sessão",
   "Copies the prompt to continue; paste it into a new session in the Claude app": "Copia o prompt para continuar; cole-o numa nova sessão no app Claude",
   "Opens %@ with a new session that picks up the handoff (the prompt is on the clipboard too)": "Abre o %@ com uma nova sessão que retoma o handoff (o prompt também fica na área de transferência)",
-  "Time to hand off to a new session": "Hora de passar para uma nova sessão",
+  "Time to hand off": "Hora do handoff",
   "Hand off after this step": "Handoff após o passo",
   "Auto-compact is close": "O auto-compact está perto",
   "New task, new session": "Tarefa nova, sessão nova",
@@ -156,7 +156,6 @@
   },
   "%d active": "%d rodando",
   "· max context %d%%": "· contexto máx. %d%%",
-  "%d · %d active": "%d · %d rodando",
   "Week progress": "Progresso da semana",
   "Limits per model": "Limites por modelo",
   "Claude Code today": "Claude Code hoje",
@@ -166,8 +165,14 @@
   "CLAUDE CODE · TODAY": "CLAUDE CODE · HOJE",
   "tokens": "tokens",
   "output": "saída",
-  "replies": "respostas",
-  "sessions": "sessões",
+  "%d replies": {
+    "one": "resposta",
+    "other": "respostas"
+  },
+  "%d sessions": {
+    "one": "sessão",
+    "other": "sessões"
+  },
   "7 days": "7 dias",
   "other (%d)": "outros (%d)",
   "USAGE · 7 DAYS": "USO · 7 DIAS",
@@ -263,5 +268,16 @@
   "Quit widget": "Encerrar widget",
   "Session %d%%": "Sessão %d%%",
   "Week %d%%": "Semana %d%%",
-  "%d ag.": "%d ag."
+  "%d ag.": "%d ag.",
+  "The limits API returned an error (HTTP %d).": "A API de limites retornou um erro (HTTP %d).",
+  "macOS refused the change. Set it in Settings → Login Items.": "O macOS recusou a alteração. Configure em Ajustes → Itens de Início.",
+  "cache TTL %d min": "cache válido por %d min",
+  "Handoff: %@": "Handoff: %@",
+  "%@ tok": "%@ tok",
+  "Subagent": "Subagente",
+  "%@%%": "%@%%",
+  "%@ GB": "%@ GB",
+  "%@ MB": "%@ MB",
+  "%@B": "%@ bi",
+  "waiting for you": "espera você"
 }

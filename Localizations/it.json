@@ -133,7 +133,7 @@
   "New session": "Nuova sessione",
   "Copies the prompt to continue; paste it into a new session in the Claude app": "Copia il prompt per continuare; incollalo in una nuova sessione nell'app Claude",
   "Opens %@ with a new session that picks up the handoff (the prompt is on the clipboard too)": "Apre %@ con una nuova sessione che riprende l'handoff (il prompt è anche negli appunti)",
-  "Time to hand off to a new session": "È ora di passare a una nuova sessione",
+  "Time to hand off": "Ora fai l'handoff",
   "Hand off after this step": "Poi fai l'handoff",
   "Auto-compact is close": "Auto-compact vicino",
   "New task, new session": "Nuovo compito, nuova sessione",
@@ -159,7 +159,6 @@
     "other": "%d attive"
   },
   "· max context %d%%": "· contesto max %d%%",
-  "%d · %d active": "%d · %d in corso",
   "Week progress": "Andamento settimana",
   "Limits per model": "Limiti per modello",
   "Claude Code today": "Claude Code oggi",
@@ -169,8 +168,14 @@
   "CLAUDE CODE · TODAY": "CLAUDE CODE · OGGI",
   "tokens": "token",
   "output": "output",
-  "replies": "risposte",
-  "sessions": "sessioni",
+  "%d replies": {
+    "one": "risposta",
+    "other": "risposte"
+  },
+  "%d sessions": {
+    "one": "sessione",
+    "other": "sessioni"
+  },
   "7 days": "7 giorni",
   "other (%d)": "altri (%d)",
   "USAGE · 7 DAYS": "UTILIZZO · 7 GIORNI",
@@ -266,5 +271,16 @@
   "Quit widget": "Esci dal widget",
   "Session %d%%": "Sessione %d%%",
   "Week %d%%": "Settimana %d%%",
-  "%d ag.": "%d ag."
+  "%d ag.": "%d ag.",
+  "The limits API returned an error (HTTP %d).": "L'API dei limiti ha restituito un errore (HTTP %d).",
+  "macOS refused the change. Set it in Settings → Login Items.": "macOS ha rifiutato la modifica. Impostala in Impostazioni → Elementi login.",
+  "cache TTL %d min": "cache valida %d min",
+  "Handoff: %@": "Handoff: %@",
+  "%@ tok": "%@ tok",
+  "Subagent": "Subagente",
+  "%@%%": "%@%%",
+  "%@ GB": "%@ GB",
+  "%@ MB": "%@ MB",
+  "%@B": "%@ Mrd",
+  "waiting for you": "ti aspetta"
 }
