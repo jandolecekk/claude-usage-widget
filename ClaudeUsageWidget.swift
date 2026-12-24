@@ -2039,7 +2039,7 @@ enum LocalScanner {
 
 func compact(_ n: Int) -> String {
     let d = Double(n)
-    if d >= 1e9 { return decimal(d / 1e9, 1) + "B" }
+    if d >= 1e9 { return L("%@B", decimal(d / 1e9, 1)) }
     if d >= 1e6 { return decimal(d / 1e6, 1) + "M" }
     if d >= 1e3 { return decimal(d / 1e3, 0) + "k" }
     return "\(n)"

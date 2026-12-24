@@ -14,6 +14,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - Bits that were always English can be translated: the cache time in the context tooltip, the handoff tooltip, *tok* in a session row, a subagent without a description, and the minutes in the notification settings.
 - **Percentages are written the way your language writes them** everywhere, also in the menu bar and the status line: `42%` in English, Italian and Portuguese, `42 %` in Czech, German, Spanish and French. Some places had it the other way round.
 - **Numbers use the decimal separator of your language and region** (`21,0 GB`, `84,3M`), and French shows memory in *Go* and *Mo*.
+- A billion tokens is no longer `1.2B` in languages where that reads as something else: *1,2 mld.*, *1,2 Mrd.*, *1,2 mil M*, *1,2 Md*, *1,2 bi*.
 
 ## 1.9.4 — 2026-12-24
 
