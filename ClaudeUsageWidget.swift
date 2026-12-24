@@ -972,8 +972,11 @@ func percent(_ n: Int) -> String { percent("\(n)") }
 
 func gb(_ b: UInt64) -> String {
     let g = Double(b) / 1_073_741_824
-    return g >= 1 ? String(format: "%.1f GB", g) : String(format: "%.0f MB", Double(b) / 1_048_576)
+    return g >= 1 ? L("%@ GB", decimal(g, 1)) : L("%@ MB", decimal(Double(b) / 1_048_576, 0))
 }
+
+/// A number with the decimal separator of the chosen language and region: "1.5", "1,5".
+func decimal(_ d: Double, _ digits: Int) -> String { String(format: "%.\(digits)f", locale: Lang.locale, d) }
 
 @MainActor
 /// The kinds of notification, each with its own switch on the settings page.
@@ -2036,9 +2039,9 @@ enum LocalScanner {
 
 func compact(_ n: Int) -> String {
     let d = Double(n)
-    if d >= 1e9 { return String(format: "%.1fB", d / 1e9) }
-    if d >= 1e6 { return String(format: "%.1fM", d / 1e6) }
-    if d >= 1e3 { return String(format: "%.0fk", d / 1e3) }
+    if d >= 1e9 { return decimal(d / 1e9, 1) + "B" }
+    if d >= 1e6 { return decimal(d / 1e6, 1) + "M" }
+    if d >= 1e3 { return decimal(d / 1e3, 0) + "k" }
     return "\(n)"
 }
 
@@ -2748,7 +2751,7 @@ struct MemorySection: View {
                     Circle().fill(pressureColor).frame(width: 7, height: 7)
                     Text(L("pressure %@", m.pressureText)).font(.system(size: 10.5)).foregroundStyle(pressureColor).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(String(format: "%.1f / %.0f GB", Double(m.used) / 1_073_741_824, Double(m.total) / 1_073_741_824))
+                    Text(decimal(Double(m.used) / 1_073_741_824, 1) + " / " + L("%@ GB", decimal(Double(m.total) / 1_073_741_824, 0)))
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded)).lineLimit(1).fixedSize()
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.4)
                         .rotationEffect(.degrees(store.memOpen ? 90 : 0))
@@ -3174,9 +3177,9 @@ struct DeskMemory: View {
         VStack(alignment: .leading, spacing: mode == .compact ? 6 : 9) {
             DeskHeader(symbol: "memorychip", tint: pc, title: L("Memory"), badge: m.pressureText, badgeTint: pc)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: "%.1f", Double(m.used) / 1_073_741_824))
+                Text(decimal(Double(m.used) / 1_073_741_824, 1))
                     .font(.system(size: mode == .compact ? 18 : 24, weight: .semibold, design: .rounded))
-                Text("/ \(Int((Double(m.total) / 1_073_741_824).rounded())) GB").font(.system(size: 11)).opacity(0.6)
+                Text("/ " + L("%@ GB", decimal(Double(m.total) / 1_073_741_824, 0))).font(.system(size: 11)).opacity(0.6)
                 Spacer(minLength: 4)
                 Text(gb(m.swap)).font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(m.swap > 4_000_000_000 ? Color.orange : Color.white)

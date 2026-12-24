@@ -273,5 +273,7 @@
   "Handoff: %@": "Handoff: %@",
   "%@ tok": "%@ tok",
   "Subagent": "Subagente",
-  "%@%%": "%@%%"
+  "%@%%": "%@%%",
+  "%@ GB": "%@ GB",
+  "%@ MB": "%@ MB"
 }
