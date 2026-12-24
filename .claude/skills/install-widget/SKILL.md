@@ -63,7 +63,7 @@ The widget can also feed Claude Code's status line (`--statusline`: model, conte
    ```json
    "statusLine": { "type": "command", "command": "~/Applications/ClaudeUsage.app/Contents/MacOS/ClaudeUsage --statusline" }
    ```
-3. Check it: `echo '{"model":{"display_name":"Opus 5.5"},"context_window":{"used_percentage":42}}' | ~/Applications/ClaudeUsage.app/Contents/MacOS/ClaudeUsage --statusline --no-color` prints a line like `Opus 5.5 · ctx 42% · 5h 27% · week 38%`. `limits ? (start ClaudeUsage)` means the widget isn't running or hasn't fetched yet (version 1.8.0 or newer writes the cache the line reads).
+3. Check it: `echo '{"model":{"display_name":"Opus 5.6"},"context_window":{"used_percentage":42}}' | ~/Applications/ClaudeUsage.app/Contents/MacOS/ClaudeUsage --statusline --no-color` prints a line like `Opus 5.6 · ctx 42% · 5h 27% · week 38%`. `limits ? (start ClaudeUsage)` means the widget isn't running or hasn't fetched yet (version 1.8.0 or newer writes the cache the line reads).
 4. Tell the user it shows after their next message, and that it reads the running widget's cache, so the widget has to keep running.
 
 ## Update and uninstall

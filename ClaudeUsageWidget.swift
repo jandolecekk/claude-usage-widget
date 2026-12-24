@@ -8,7 +8,7 @@ import os
 import UniformTypeIdentifiers
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
-let appVersion = "1.9.2"
+let appVersion = "1.9.3"
 let repoSlug = "jandolecekk/claude-usage-widget"
 
 /// --demo: made-up data for screenshots. It keeps its settings in a domain of its own
@@ -489,10 +489,10 @@ struct ContextInfo {
 
 /// Context window per model. Not stored in the logs. An `autoCompactWindow` set for the model in
 /// `~/.claude/settings.json` (`modelSettings`) wins; otherwise 1M, what Claude Code uses for the 5.x
-/// Opus/Fable/Sonnet models (sessions reached 966k, auto-compact fired at 976k), and 200k for Haiku.
+/// models (sessions reached 966k, auto-compact fired at 976k), and 200k for Haiku 4.5 and older.
 func contextLimit(for model: String) -> Int {
     if let w = ClaudeSettings.autoCompactWindow(for: model) { return w }
-    return model.contains("haiku") ? 200_000 : 1_000_000
+    return model.contains("haiku-4") || model.contains("claude-3") ? 200_000 : 1_000_000
 }
 
 /// Handing a full session over to a fresh one. A handoff skill (a skill whose folder name contains
@@ -1560,11 +1560,11 @@ final class UsageStore: ObservableObject {
         l.todayTokens = 84_300_000; l.todayOutput = 412_000; l.todayMessages = 386; l.todaySessions = 4
         l.daily = [96, 141, 12, 0, 118, 163, 84].map { $0 * 1_000_000 }
         l.weekTokens = l.daily.reduce(0, +)
-        l.topModel = "Opus 5.5"
+        l.topModel = "Opus 5.6"
         l.byProject = [Share(id: "storefront", tokens: 312_000_000), Share(id: "gateway", tokens: 201_000_000),
                        Share(id: "docs", tokens: 46_000_000), Share(id: "design-system", tokens: 28_000_000),
                        Share(id: "scratch", tokens: 17_000_000), Share(id: "~", tokens: 10_000_000)]
-        l.byModel = [Share(id: "Opus 5.5", tokens: 431_000_000), Share(id: "Sonnet 5.5", tokens: 158_000_000),
+        l.byModel = [Share(id: "Opus 5.6", tokens: 431_000_000), Share(id: "Sonnet 5.6", tokens: 158_000_000),
                      Share(id: "Haiku 5.5", tokens: 25_000_000)]
         local = l
 
@@ -1576,7 +1576,7 @@ final class UsageStore: ObservableObject {
                  ctx: Int, tok: Int, subs: [SubagentInfo] = []) -> SessionInfo {
             var x = SessionInfo(id: id, pid: Int32(40_000 + abs(id.hashValue % 9_000)), name: name, folder: folder, cwd: "~/code/" + folder, status: status, kind: "",
                                 startedAt: now.addingTimeInterval(-up * 60), updatedAt: now.addingTimeInterval(-idle * 60), subagents: subs)
-            x.context = ContextInfo(tokens: ctx, limit: 1_000_000, model: "claude-opus-5-5", cacheTTL: 3600)
+            x.context = ContextInfo(tokens: ctx, limit: 1_000_000, model: "claude-opus-5-6", cacheTTL: 3600)
             x.entrypoint = id == "d4" ? "claude-desktop" : "cli"
             x.handoffCommand = "/session-handoff"
             local.perSession[id] = tok
@@ -1584,7 +1584,7 @@ final class UsageStore: ObservableObject {
         }
         sessions = [
             ses("d1", "Checkout redesign", "storefront", "busy", up: 48, idle: 0, ctx: 412_000, tok: 31_400_000,
-                subs: [sub("Audit payment form states", "Sonnet 5.5", mins: 6, running: true, tok: 820_000, tools: 23)]),
+                subs: [sub("Audit payment form states", "Sonnet 5.6", mins: 6, running: true, tok: 820_000, tools: 23)]),
             ses("d2", "Fix flaky e2e tests", "storefront", "shell", up: 22, idle: 0, ctx: 168_000, tok: 9_800_000),
             ses("d3", "API rate limiter", "gateway", "idle", up: 95, idle: 4, ctx: 744_000, tok: 21_700_000),
             ses("d4", "Release notes 2.4", "docs", "idle", up: 130, idle: 74, ctx: 92_000, tok: 3_100_000)]
@@ -2203,7 +2203,7 @@ func windowLength(_ l: LimitItem) -> TimeInterval { l.kind == "session" ? 5 * 36
 /// which the running widget writes. No network, no Keychain, no log scan: it runs after every message.
 enum StatusLine {
     struct Input {
-        var model: String?          // display name, e.g. "Opus 5.5"
+        var model: String?          // display name, e.g. "Opus 5.6"
         var contextPercent: Double?
         var cwd: String?
         var transcript: String?
@@ -2217,7 +2217,7 @@ enum StatusLine {
         var i = Input()
         let model = o["model"] as? [String: Any]
         i.model = (model?["display_name"] as? String) ?? (model?["id"] as? String).map(prettyModel)
-        // "Opus 5.5 (1M context)" → "Opus 5.5": the context column says how full it is
+        // "Opus 5.6 (1M context)" → "Opus 5.6": the context column says how full it is
         if let m = i.model, let r = m.range(of: " (") { i.model = String(m[..<r.lowerBound]) }
         i.cwd = (o["workspace"] as? [String: Any])?["current_dir"] as? String ?? o["cwd"] as? String
         i.transcript = o["transcript_path"] as? String
