@@ -3425,7 +3425,7 @@ struct SessionsSection: View {
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 4) { counts; ctx }
                                 HStack(spacing: 4) {
-                                    Text(L("%d · %d active", store.sessions.count, busy))
+                                    Text("\(store.sessions.count) · " + L("%d active", busy))
                                         .font(.system(size: 10.5)).opacity(0.75).lineLimit(1)
                                     ctx
                                 }

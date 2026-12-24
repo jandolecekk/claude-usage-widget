@@ -165,7 +165,6 @@
     "other": "%d aktivních"
   },
   "· max context %d%%": "· max kontext %d %%",
-  "%d · %d active": "%d · %d aktivní",
   "Week progress": "Průběh týdne",
   "Limits per model": "Limity po modelech",
   "Claude Code today": "Claude Code dnes",

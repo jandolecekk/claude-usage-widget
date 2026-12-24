@@ -159,7 +159,6 @@
     "other": "%d aktiv"
   },
   "· max context %d%%": "· max. Kontext %d %%",
-  "%d · %d active": "%d · %d aktiv",
   "Week progress": "Wochenverlauf",
   "Limits per model": "Limits pro Modell",
   "Claude Code today": "Claude Code heute",

@@ -16,6 +16,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - **Numbers use the decimal separator of your language and region** (`21,0 GB`, `84,3M`), and French shows memory in *Go* and *Mo*.
 - A billion tokens is no longer `1.2B` in languages where that reads as something else: *1,2 mld.*, *1,2 Mrd.*, *1,2 mil M*, *1,2 Md*, *1,2 bi*.
 - **Reset times and quiet hours follow your region's clock.** They were always in 24 hours (*Tue 18:55*) while other times in the panel already used 12 hours where that is usual. The clock in the menu bar preview follows the chosen language too.
+- The short session count (*4 · 1 active*) picked the plural by the wrong number, e.g. *4 · 5 aktivní* instead of *aktivních* in Czech.
 
 ## 1.9.4 — 2026-12-24
 
