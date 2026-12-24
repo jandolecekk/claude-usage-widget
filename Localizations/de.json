@@ -85,7 +85,10 @@
   "How much of the limit you can use a day so it lasts until the reset.": "Wie viel vom Limit du pro Tag nutzen kannst, damit es bis zum Reset reicht.",
   "Week – progress": "Woche – Verlauf",
   "- - even pace": "- - gleichmäßiges Tempo",
-  "%@ tok · %d tools": "%@ tok · %d Tools",
+  "%@ tok · %d tools": {
+    "one": "%@ tok · %d Tool",
+    "other": "%@ tok · %d Tools"
+  },
   "Cache expired – the next message re-reads the whole context": "Cache abgelaufen – die nächste Nachricht liest den ganzen Kontext neu",
   "Context %d%%": "Kontext %d %%",
   "MAC · MEMORY": "MAC · SPEICHER",

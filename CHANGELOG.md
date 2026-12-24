@@ -18,6 +18,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - **Reset times and quiet hours follow your region's clock.** They were always in 24 hours (*Tue 18:55*) while other times in the panel already used 12 hours where that is usual. The clock in the menu bar preview follows the chosen language too.
 - The short session count (*4 · 1 active*) picked the plural by the wrong number, e.g. *4 · 5 aktivní* instead of *aktivních* in Czech.
 - *1 replies* and *1 sessions* under today's numbers now use the singular, in every language.
+- *1 tools* in a subagent's row is now *1 tool* in English and *1 Tool* in German.
 
 ## 1.9.4 — 2026-12-24
 

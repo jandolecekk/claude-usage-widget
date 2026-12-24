@@ -14,5 +14,9 @@
   "%d sessions": {
     "one": "session",
     "other": "sessions"
+  },
+  "%@ tok · %d tools": {
+    "one": "%@ tok · %d tool",
+    "other": "%@ tok · %d tools"
   }
 }
