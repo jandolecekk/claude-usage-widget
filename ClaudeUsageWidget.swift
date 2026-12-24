@@ -1020,9 +1020,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let c = UNUserNotificationCenter.current()
         c.delegate = self
         c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        registerButtons()
+    }
+
+    /// Registers the usual buttons in the current language: at launch, and again when the language changes.
+    /// Titles from before stay registered, so notifications already in Notification Center keep their copy button.
+    func registerButtons() {
+        guard inBundle else { return }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        copyTitles = Set(([HandoffSupport.command(cwd: home), "/compact"].compactMap { $0 }.map { L("Copy %@", $0) })
-                         + [L("Copy the prompt")])
+        copyTitles.formUnion([HandoffSupport.command(cwd: home), "/compact"].compactMap { $0 }.map { L("Copy %@", $0) })
+        copyTitles.insert(L("Copy the prompt"))
         registerCategories()
     }
 
@@ -1399,7 +1406,9 @@ final class UsageStore: ObservableObject {
     @Published var notificationsOn = Notifier.shared.enabled { didSet { Notifier.shared.enabled = notificationsOn } }
     // refresh() re-creates error texts in the new language
     /// The chosen UI language (a code from `Lang.choices`); nil follows the system.
-    @Published var language = Lang.saved { didSet { Lang.saved = language; refresh() } }
+    @Published var language = Lang.saved {
+        didSet { Lang.saved = language; Notifier.shared.registerButtons(); refresh() }
+    }
     private var lastStatus: [String: String] = [:]
     private var busySince: [String: Date] = [:]   // sessionId → when it last started working
 
