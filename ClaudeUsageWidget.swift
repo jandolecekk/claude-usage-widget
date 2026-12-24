@@ -393,6 +393,19 @@ extension Date {
     func shown(date: Date.FormatStyle.DateStyle = .omitted, time: Date.FormatStyle.TimeStyle = .shortened) -> String {
         formatted(Date.FormatStyle(date: date, time: time).locale(Lang.locale))
     }
+
+    /// Weekday and time, 12- or 24-hour as the region has it: "Thu 23:58", "Thu 11:58 PM", "čt 23:58".
+    var shownWithWeekday: String {
+        let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("EEEjmm")
+        return f.string(from: self)
+    }
+
+    /// A full hour of the day: "22:00", "10:00 PM".
+    static func shownHour(_ hour: Int) -> String {
+        let f = DateFormatter(); f.locale = Lang.locale; f.timeZone = TimeZone(identifier: "UTC")
+        f.setLocalizedDateFormatFromTemplate("jmm")
+        return f.string(from: Date(timeIntervalSince1970: Double(hour) * 3600))
+    }
 }
 
 /// The language choices as an inline picker: "System (…)" and every language by its own name.
@@ -2054,8 +2067,7 @@ func resetText(_ d: Date?) -> String {
         let left = h > 0 ? L("%d h %d min", h, m) : L("%d min", m)
         return L("resets in %@", left)
     }
-    let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEE H:mm"
-    return L("resets %@", f.string(from: d))
+    return L("resets %@", d.shownWithWeekday)
 }
 
 extension String { var nonEmpty: String? { isEmpty ? nil : self } }
@@ -2292,7 +2304,6 @@ enum StatusLine {
             parts.append(s)
         }
 
-        let f = DateFormatter(); f.locale = Lang.locale
         guard let cache else {
             parts.append(paint(L("limits ? (start ClaudeUsage)"), .dim))
             return parts.joined(separator: " · ")
@@ -2306,8 +2317,7 @@ enum StatusLine {
             if stale { return paint(text, .dim) }
             var s = paint(text, l.percent >= 90 ? .alert : l.percent >= 70 ? .warn : .limit)
             if let hit = l.runsOutAt, hit > now, hit < (l.resetsAt ?? .distantFuture) {
-                f.dateFormat = l.kind == "session" ? "H:mm" : "EEE H:mm"
-                s += " " + paint(L("↘ runs out %@", f.string(from: hit)), .warn)
+                s += " " + paint(L("↘ runs out %@", l.kind == "session" ? hit.shown() : hit.shownWithWeekday), .warn)
             }
             return s
         }
@@ -2396,8 +2406,7 @@ func shortForecast(_ item: LimitItem) -> (String, Bool)? {
     guard let hit = limitHit(item) else { return nil }
     if hit == .distantFuture { return (L("lasts at this pace"), false) }
     if item.kind == "session" { return (L("runs out at %@", hit.shown()), true) }
-    let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEE H:mm"
-    return (L("runs out %@", f.string(from: hit)), true)
+    return (L("runs out %@", hit.shownWithWeekday), true)
 }
 
 func forecast(_ item: LimitItem) -> String? {
@@ -2406,9 +2415,8 @@ func forecast(_ item: LimitItem) -> String? {
     if item.kind == "session" {
         return L("At this pace you'll hit the limit at %@", hit.shown())
     }
-    let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEE H:mm"
     let name = item.model.map { L("the weekly %@ limit", $0) } ?? L("the weekly limit")
-    return L("At this pace %@ runs out on %@", name, f.string(from: hit))
+    return L("At this pace %@ runs out on %@", name, hit.shownWithWeekday)
 }
 
 func usageColor(_ p: Double) -> Color {
@@ -3643,7 +3651,7 @@ struct MenuBarPreview: View {
             .padding(.horizontal, 7).padding(.vertical, 2.5)
             .background(Color.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             Image(systemName: "wifi").font(.system(size: 11, weight: .semibold)).opacity(0.45)
-            Text(Date().formatted(date: .omitted, time: .shortened)).font(.system(size: 11.5, weight: .medium)).opacity(0.45)
+            Text(Date().shown()).font(.system(size: 11.5, weight: .medium)).opacity(0.45)
         }
         .padding(.horizontal, 10).frame(height: 30)
         .background(Color.primary.opacity(0.05))
@@ -3718,7 +3726,7 @@ struct NotificationSettings: View {
     }
     func hourMenu(_ key: String, _ fallback: Int) -> some View {
         Picker("", selection: store.intDefault(key, fallback)) {
-            ForEach(0..<24, id: \.self) { Text(String(format: "%d:00", $0)).tag($0) }
+            ForEach(0..<24, id: \.self) { Text(Date.shownHour($0)).tag($0) }
         }.pickerStyle(.menu).labelsHidden().controlSize(.mini).fixedSize()
     }
     /// The settings under a switch: indented under its title, shown only while it is on.

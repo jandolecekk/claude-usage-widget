@@ -15,6 +15,7 @@ The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `buil
 - **Percentages are written the way your language writes them** everywhere, also in the menu bar and the status line: `42%` in English, Italian and Portuguese, `42 %` in Czech, German, Spanish and French. Some places had it the other way round.
 - **Numbers use the decimal separator of your language and region** (`21,0 GB`, `84,3M`), and French shows memory in *Go* and *Mo*.
 - A billion tokens is no longer `1.2B` in languages where that reads as something else: *1,2 mld.*, *1,2 Mrd.*, *1,2 mil M*, *1,2 Md*, *1,2 bi*.
+- **Reset times and quiet hours follow your region's clock.** They were always in 24 hours (*Tue 18:55*) while other times in the panel already used 12 hours where that is usual. The clock in the menu bar preview follows the chosen language too.
 
 ## 1.9.4 — 2026-12-24
 
