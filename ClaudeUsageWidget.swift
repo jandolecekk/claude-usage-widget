@@ -8,7 +8,7 @@ import os
 import UniformTypeIdentifiers
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
-let appVersion = "1.9.3"
+let appVersion = "1.9.4"
 let repoSlug = "jandolecekk/claude-usage-widget"
 
 /// --demo: made-up data for screenshots. It keeps its settings in a domain of its own
@@ -4382,7 +4382,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             // click and ⌃⌥U would only "close" it again, so the panel never came back. Finish that one now.
             if let since = closingSince, Date().timeIntervalSince(since) < 1 { return }
             diag.error("panel was stuck half-closed; closing it and opening again")
-            popover.close()
+            store.refreshSessions()
+            store.refreshOnOpen()
+            reopenPanel(at: fromKeyboard ? lastIconRect ?? fallbackIconRect(button) : iconRect(button), button: button)
+            return
         }
         store.refreshSessions()
         store.refreshOnOpen()
@@ -4396,7 +4399,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         openPanel(at: rect, button: button, retried: false)
     }
 
+    /// Counts the opens, so a check scheduled by one open never judges (and closes) a later one.
+    var openCount = 0
+    /// What to do once the current close has finished (see reopenPanel).
+    var afterClose: (() -> Void)?
+
+    /// Closes the panel and opens it again when the close is done. NSPopover ignores a show() during its
+    /// closing animation, so close() and show() in one go leave no panel at all.
+    func reopenPanel(at rect: NSRect, button: NSStatusBarButton) {
+        let count = openCount
+        afterClose = { [weak self] in
+            guard let self, self.openCount == count else { return }   // opened by a click meanwhile
+            self.openPanel(at: rect, button: button, retried: true)
+        }
+        popover.close()
+        // a close that never reports its end must not leave you without the panel
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.runAfterClose() }
+    }
+
+    func runAfterClose() {
+        let open = afterClose
+        afterClose = nil
+        open?()
+    }
+
     func openPanel(at rect: NSRect, button: NSStatusBarButton, retried: Bool) {
+        openCount += 1
+        afterClose = nil
         let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: rect.midX, y: rect.midY)) }
         // visibleFrame already excludes the menu bar; leave room for the popover arrow and a margin
         if let s = screen ?? NSScreen.main { store.popoverMaxHeight = s.visibleFrame.height - 50 }
@@ -4406,18 +4435,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.show(relativeTo: w.contentView!.bounds, of: w.contentView!, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         diag.notice("panel open at \(Self.describe(rect)) on \(screen?.localizedName ?? "no screen")\(retried ? " (retry)" : "")")
-        // Did it really appear? Log what the window looks like, and open it once more under the menu bar
-        // strip if it is shown but not on any screen, so a bad anchor doesn't leave you with nothing.
+        checkPanel(open: openCount, button: button, retried: retried, again: false)
+    }
+
+    /// Did the panel really appear? Logs what its window looks like, and opens it once more under the menu
+    /// bar strip if it is shown but not on any screen, so a bad anchor doesn't leave you with nothing.
+    /// It looks twice before that: macOS can report a panel as covered for a moment.
+    func checkPanel(open: Int, button: NSStatusBarButton, retried: Bool, again: Bool) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, self.popover.isShown, self.closingSince == nil else { return }   // closed or closing meanwhile
+            // closed, closing or opened anew meanwhile
+            guard let self, self.openCount == open, self.popover.isShown, self.closingSince == nil else { return }
             let win = self.popover.contentViewController?.view.window
             let onScreen = (win?.isVisible ?? false) && win?.screen != nil && (win?.occlusionState.contains(.visible) ?? false)
-            let detail = "visible=\(win?.isVisible ?? false) onScreen=\(onScreen) frame=\(win.map { Self.describe($0.frame) } ?? "none") alpha=\(win?.alphaValue ?? 0)"
+            let detail = "visible=\(win?.isVisible ?? false) onScreen=\(onScreen) screen=\(win?.screen?.localizedName ?? "none") activeSpace=\(win?.isOnActiveSpace ?? false) frame=\(win.map { Self.describe($0.frame) } ?? "none") alpha=\(win?.alphaValue ?? 0)"
             if onScreen { diag.notice("panel appeared: " + detail); return }
-            diag.error("panel did not appear: " + detail)
+            diag.error("panel did not appear\(again ? "" : " yet"): " + detail)
+            guard again else { self.checkPanel(open: open, button: button, retried: retried, again: true); return }
             guard !retried else { return }
-            self.popover.close()
-            self.openPanel(at: self.fallbackIconRect(button), button: button, retried: true)
+            self.reopenPanel(at: self.fallbackIconRect(button), button: button)
         }
     }
 
@@ -4466,6 +4501,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         store.settingsOpen = false   // the next open shows the panel, not the settings
         // a close that ends after the panel was opened again must not pull the anchor from under it
         if !popover.isShown { anchor?.orderOut(nil) }
+        // on the next turn: NSPopover is still finishing the close while it calls this
+        if afterClose != nil { DispatchQueue.main.async { [weak self] in self?.runAfterClose() } }
     }
 
     /// "✳ 6 %  ●2": session limit (or weekly, both, none: settings) + number of sessions currently working.
