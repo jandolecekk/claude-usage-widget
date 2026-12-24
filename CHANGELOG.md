@@ -2,6 +2,11 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## 1.9.4 — 2026-12-24
+
+### Fixed
+- **The panel could close itself right after opening.** When the widget thought the panel hadn't appeared, it closed it and opened it again too fast for macOS, which left no panel at all. It now waits until the close is done, looks twice before it steps in, and quick clicks on the icon no longer set it off. The log also says which screen the panel was on.
+
 ## 1.9.3 — 2026-12-24
 
 ### Fixed
