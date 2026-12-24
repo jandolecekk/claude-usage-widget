@@ -43,7 +43,7 @@
   "run claude in Terminal and /login": "ejecuta claude en Terminal y /login",
   "The Keychain isn't answering (maybe an access prompt is waiting). Will try again.": "El Llavero no responde (quizá espera un diálogo de acceso). Se volverá a intentar.",
   "Claude Code login not found – %@": "No hay login de Claude Code – %@",
-  "Claude Code CLI login ended – %@": "El login de Claude Code CLI ha caducado – %@",
+  "Claude Code CLI login ended – %@": "El login de Claude Code CLI ha terminado – %@",
   "Token expired – %@": "Token caducado – %@",
   "Token rejected (401) – %@": "Token rechazado (401) – %@",
   "Can't reach Anthropic (offline?). Trying again in 5 min.": "No se puede conectar con Anthropic (¿sin conexión?). Nuevo intento en 5 min.",
