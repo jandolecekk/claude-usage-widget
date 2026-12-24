@@ -855,10 +855,14 @@ enum SessionScanner {
 }
 
 struct AppMem: Identifiable {
-    let id: String          // display name
+    let id: String          // the app's name, or `virtualMachine`
     let bytes: UInt64
     let processes: Int
     let isClaudeCode: Bool
+    /// Stands for the virtual machine process, whose name is a translated text: put in words only when it
+    /// is shown, so it follows a language change.
+    static let virtualMachine = "com.apple.Virtualization.VirtualMachine"
+    var name: String { id == Self.virtualMachine ? L("Virtual machine (Claude Cowork)") : id }
 }
 
 struct MemStats {
@@ -951,7 +955,7 @@ enum MemScanner {
     static func groupName(_ path: String) -> String {
         // Claude Code installs as ~/.local/share/claude/versions/<version>
         if path.contains("/claude/versions/") || (path as NSString).lastPathComponent == "claude" { return "claude" }
-        if path.hasSuffix("com.apple.Virtualization.VirtualMachine") { return L("Virtual machine (Claude Cowork)") }
+        if path.hasSuffix(AppMem.virtualMachine) { return AppMem.virtualMachine }
         if let r = path.range(of: ".app/") {
             let app = String(path[..<r.lowerBound])
             return (app as NSString).lastPathComponent
@@ -1397,7 +1401,7 @@ final class UsageStore: ObservableObject {
                 if m.pressure >= 4, let top = m.apps.first {
                     let hour = Int(Date().timeIntervalSince1970) / 3600
                     Notifier.shared.send(.memory, key: "mem-\(hour)", title: L("Critical memory pressure"),
-                                         body: L("%@ uses the most (%@). Swap %@.", top.id, gb(top.bytes), gb(m.swap)))
+                                         body: L("%@ uses the most (%@). Swap %@.", top.name, gb(top.bytes), gb(m.swap)))
                 }
             }
         }
@@ -1532,7 +1536,7 @@ final class UsageStore: ObservableObject {
             let idleCC = sessions.filter { $0.status == "idle" && $0.idleFor > 3600 }
             let idleBytes = idleCC.reduce(UInt64(0)) { $0 + (mem.perPid[$1.pid] ?? 0) }
             var t = L("Memory under pressure (%@, swap %@).", mem.pressureText, gb(mem.swap))
-            if let top = mem.apps.first { t += " " + L("Top: %@ %@.", top.id, gb(top.bytes)) }
+            if let top = mem.apps.first { t += " " + L("Top: %@ %@.", top.name, gb(top.bytes)) }
             if idleBytes > 300_000_000 {
                 t += " " + L("%d sessions idle for over 1 h hold %@ – close them.", idleCC.count, gb(idleBytes))
             }
@@ -2763,7 +2767,7 @@ struct MemorySection: View {
                 VStack(spacing: 6) {
                     ForEach(m.apps.prefix(8)) { a in
                         HStack(spacing: 6) {
-                            Text(a.id).font(.system(size: 11, weight: a.isClaudeCode ? .semibold : .regular)).lineLimit(1)
+                            Text(a.name).font(.system(size: 11, weight: a.isClaudeCode ? .semibold : .regular)).lineLimit(1)
                                 .foregroundStyle(a.isClaudeCode ? usageColor(0) : Color.primary)
                             if a.processes > 1 {
                                 Text("\(a.processes)×").font(.system(size: 10)).opacity(0.6)
@@ -3169,7 +3173,7 @@ struct DeskMemory: View {
                 VStack(spacing: 4) {
                     ForEach(m.apps.prefix(3)) { a in
                         HStack {
-                            Text(a.id).font(.system(size: 10.5)).lineLimit(1)
+                            Text(a.name).font(.system(size: 10.5)).lineLimit(1)
                                 .foregroundStyle(a.isClaudeCode ? usageColor(0) : Color.white)
                             Spacer()
                             Text(gb(a.bytes)).font(.system(size: 10.5, weight: .medium, design: .rounded))
@@ -4673,7 +4677,7 @@ struct Main {
             print("shortcut ⌃⌥U: " + (HotKey(keyCode: kVK_ANSI_U, modifiers: controlKey | optionKey) {} != nil ? "registers" : "can't be registered (another app holds it)"))
             let m = MemScanner.scan()
             print("mem used \(gb(m.used))/\(gb(m.total)) app \(gb(m.app)) wired \(gb(m.wired)) compr \(gb(m.compressed)) swap \(gb(m.swap)) pressure \(m.pressure) unreadable \(m.unreadable)")
-            for a in m.apps.prefix(10) { print("  \(gb(a.bytes))\t\(a.processes)x\t\(a.id)") }
+            for a in m.apps.prefix(10) { print("  \(gb(a.bytes))\t\(a.processes)x\t\(a.name)") }
             let done = DispatchSemaphore(value: 0)
             Task.detached {
                 switch await RemoteUsage.fetch() {
