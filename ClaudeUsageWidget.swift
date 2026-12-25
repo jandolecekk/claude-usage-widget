@@ -763,7 +763,7 @@ enum ClaudeSettings {
 }
 
 enum SessionScanner {
-    private static var cache: [String: (Date, SubagentInfo)] = [:]   // path → (mtime, parsed)
+    private static var logs: [String: SubagentLog] = [:]   // transcript path → what was read of it
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
@@ -777,7 +777,7 @@ enum SessionScanner {
         let home = fm.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
         guard let files = try? fm.contentsOfDirectory(at: home.appendingPathComponent("sessions"),
                                                       includingPropertiesForKeys: nil) else { return [] }
-        var out: [SessionInfo] = []
+        var out: [SessionInfo] = [], folders = Set<String>()
         for f in files where f.pathExtension == "json" {
             guard let d = try? Data(contentsOf: f),
                   let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -794,7 +794,9 @@ enum SessionScanner {
                                    context: context(of: home.appendingPathComponent("projects/\(projectDir(for: cwd))/\(sid).jsonl")),
                                    entrypoint: o["entrypoint"] as? String ?? "",
                                    handoffCommand: HandoffSupport.command(cwd: cwd)))
+            folders.insert(subDir.path)
         }
+        logs = logs.filter { folders.contains(($0.key as NSString).deletingLastPathComponent) }   // sessions that ended
         let rank = ["busy": 0, "shell": 1]
         return out.sorted { (rank[$0.status] ?? 2, -$0.updatedAt.timeIntervalSince1970) < (rank[$1.status] ?? 2, -$1.updatedAt.timeIntervalSince1970) }
     }
@@ -821,51 +823,73 @@ enum SessionScanner {
         return ContextInfo()
     }
 
+    /// What a subagent's transcript adds up to so far. A running one grows all the time, so each scan
+    /// parses only the lines added since the last one instead of the whole file (it can be 30 MB).
+    private struct SubagentLog {
+        var mtime = Date.distantPast
+        var created: Date?          // a file replaced by another under the same name is read again
+        var offset: UInt64 = 0      // after the last complete line read
+        var description = "", type = "", model = ""
+        var start: Date?, end: Date?
+        var tokens = 0, tools = 0
+        var seen = Set<Int>()       // hashes of the replies counted: one reply is logged on several lines
+    }
+
     static func subagents(in dir: URL) -> [SubagentInfo] {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return [] }
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .creationDateKey]
+        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: Array(keys)) else { return [] }
         var list: [SubagentInfo] = []
         for f in files where f.pathExtension == "jsonl" {
-            guard let mtime = try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { continue }
-            let running = Date().timeIntervalSince(mtime) < 90
-            if let c = cache[f.path], c.0 == mtime {
-                let a = c.1
-                list.append(SubagentInfo(id: a.id, description: a.description, type: a.type, model: a.model,
-                                         start: a.start, end: a.end, running: running, tokens: a.tokens, toolCalls: a.toolCalls))
-                continue
-            }
-            var meta: [String: Any] = [:]
-            let metaURL = f.deletingPathExtension().appendingPathExtension("meta.json")
-            if let d = try? Data(contentsOf: metaURL), let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { meta = m }
-            var start: Date?, end: Date?, tokens = 0, tools = 0, model = meta["model"] as? String ?? ""
-            var seen = Set<String>()
-            if let text = try? String(contentsOf: f, encoding: .utf8) {
-                text.enumerateLines { line, _ in
-                    guard let d = line.data(using: .utf8),
-                          let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
-                    if let ts = o["timestamp"] as? String, let t = iso.date(from: ts) {
-                        if start == nil { start = t }; end = t
-                    }
-                    guard o["type"] as? String == "assistant", let msg = o["message"] as? [String: Any] else { return }
-                    if let m = msg["model"] as? String { model = m }
-                    if let content = msg["content"] as? [[String: Any]] {
-                        tools += content.filter { $0["type"] as? String == "tool_use" }.count
-                    }
-                    let key = (o["requestId"] as? String ?? "") + (msg["id"] as? String ?? "")
-                    guard let u = msg["usage"] as? [String: Any], seen.insert(key).inserted else { return }
-                    for k in ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] {
-                        tokens += (u[k] as? NSNumber)?.intValue ?? 0
-                    }
+            guard let v = try? f.resourceValues(forKeys: keys), let mtime = v.contentModificationDate else { continue }
+            var log = logs[f.path] ?? SubagentLog(created: v.creationDate)
+            if log.mtime != mtime {
+                if UInt64(v.fileSize ?? 0) < log.offset || log.created != v.creationDate { log = SubagentLog(created: v.creationDate) }
+                let metaURL = f.deletingPathExtension().appendingPathExtension("meta.json")
+                if let d = try? Data(contentsOf: metaURL), let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                    log.description = m["description"] as? String ?? ""
+                    log.type = m["agentType"] as? String ?? ""
+                    if log.model.isEmpty { log.model = m["model"] as? String ?? "" }
                 }
+                read(f, into: &log)
+                log.mtime = mtime
+                logs[f.path] = log
             }
-            let a = SubagentInfo(id: f.lastPathComponent,
-                                 description: meta["description"] as? String ?? "",
-                                 type: meta["agentType"] as? String ?? "", model: prettyModel(model),
-                                 start: start, end: end, running: running, tokens: tokens, toolCalls: tools)
-            cache[f.path] = (mtime, a)
-            list.append(a)
+            list.append(SubagentInfo(id: f.lastPathComponent, description: log.description, type: log.type,
+                                     model: prettyModel(log.model), start: log.start, end: log.end,
+                                     running: Date().timeIntervalSince(mtime) < 90, tokens: log.tokens, toolCalls: log.tools))
         }
         return list.sorted { ($0.running ? 1 : 0, $0.start ?? .distantPast) > ($1.running ? 1 : 0, $1.start ?? .distantPast) }
+    }
+
+    /// Adds the complete lines after `log.offset`. A last line without a newline is still being written
+    /// and waits for the next scan.
+    private static func read(_ url: URL, into log: inout SubagentLog) {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? h.close() }
+        guard (try? h.seek(toOffset: log.offset)) != nil, let data = try? h.readToEnd(),
+              let lastNewline = data.lastIndex(of: 0x0A) else { return }
+        let chunk = data[data.startIndex...lastNewline]
+        log.offset += UInt64(chunk.count)
+        for line in chunk.split(separator: 0x0A) {
+            autoreleasepool {
+                guard let o = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
+                if let ts = o["timestamp"] as? String, let t = iso.date(from: ts) {
+                    if log.start == nil { log.start = t }
+                    log.end = t
+                }
+                guard o["type"] as? String == "assistant", let msg = o["message"] as? [String: Any] else { return }
+                if let m = msg["model"] as? String { log.model = m }
+                if let content = msg["content"] as? [[String: Any]] {
+                    log.tools += content.filter { $0["type"] as? String == "tool_use" }.count
+                }
+                let key = (o["requestId"] as? String ?? "") + (msg["id"] as? String ?? "")
+                guard let u = msg["usage"] as? [String: Any], log.seen.insert(key.hashValue).inserted else { return }
+                for k in ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] {
+                    log.tokens += (u[k] as? NSNumber)?.intValue ?? 0
+                }
+            }
+        }
     }
 }
 
