@@ -2,6 +2,14 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## 1.9.7 — 2026-12-25
+
+### Changed
+- **Much less work in the background with many sessions open.** For the context fill the widget read up to 1 MB of every open session's log every 10 seconds, also when nothing had changed. It now reads only logs that changed, and usually just their last 64 KB.
+
+### Fixed
+- A session's context could disappear until the next reply when the part of the log being read began in the middle of an accented letter or an emoji.
+
 ## 1.9.6 — 2026-12-25
 
 ### Fixed

@@ -8,7 +8,7 @@ import os
 import UniformTypeIdentifiers
 
 /// The released version (also written into Info.plist by build.sh) and where releases live.
-let appVersion = "1.9.6"
+let appVersion = "1.9.7"
 let repoSlug = "jandolecekk/claude-usage-widget"
 
 /// --demo: made-up data for screenshots. It keeps its settings in a domain of its own
@@ -764,6 +764,7 @@ enum ClaudeSettings {
 
 enum SessionScanner {
     private static var logs: [String: SubagentLog] = [:]   // transcript path → what was read of it
+    private static var contexts: [String: (mtime: Date, size: Int, last: ContextRequest?)] = [:]   // main transcript path → its last request
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
@@ -777,7 +778,7 @@ enum SessionScanner {
         let home = fm.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
         guard let files = try? fm.contentsOfDirectory(at: home.appendingPathComponent("sessions"),
                                                       includingPropertiesForKeys: nil) else { return [] }
-        var out: [SessionInfo] = [], folders = Set<String>()
+        var out: [SessionInfo] = [], folders = Set<String>(), transcripts = Set<String>()
         for f in files where f.pathExtension == "json" {
             guard let d = try? Data(contentsOf: f),
                   let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -785,42 +786,70 @@ enum SessionScanner {
                   let sid = o["sessionId"] as? String, let cwd = o["cwd"] as? String else { continue }
             func ms(_ k: String) -> Date { Date(timeIntervalSince1970: ((o[k] as? NSNumber)?.doubleValue ?? 0) / 1000) }
             let subDir = home.appendingPathComponent("projects/\(projectDir(for: cwd))/\(sid)/subagents")
+            let transcript = home.appendingPathComponent("projects/\(projectDir(for: cwd))/\(sid).jsonl")
             out.append(SessionInfo(id: sid, pid: pid,
                                    name: o["name"] as? String ?? String(sid.prefix(8)),
                                    folder: (cwd as NSString).lastPathComponent, cwd: cwd,
                                    status: o["status"] as? String ?? "?", kind: o["kind"] as? String ?? "",
                                    startedAt: ms("startedAt"), updatedAt: ms("updatedAt"),
                                    subagents: subagents(in: subDir),
-                                   context: context(of: home.appendingPathComponent("projects/\(projectDir(for: cwd))/\(sid).jsonl")),
+                                   context: cachedContext(of: transcript),
                                    entrypoint: o["entrypoint"] as? String ?? "",
                                    handoffCommand: HandoffSupport.command(cwd: cwd)))
-            folders.insert(subDir.path)
+            folders.insert(subDir.path); transcripts.insert(transcript.path)
         }
-        logs = logs.filter { folders.contains(($0.key as NSString).deletingLastPathComponent) }   // sessions that ended
+        // forget sessions that ended
+        logs = logs.filter { folders.contains(($0.key as NSString).deletingLastPathComponent) }
+        contexts = contexts.filter { transcripts.contains($0.key) }
         let rank = ["busy": 0, "shell": 1]
         return out.sorted { (rank[$0.status] ?? 2, -$0.updatedAt.timeIntervalSince1970) < (rank[$1.status] ?? 2, -$1.updatedAt.timeIntervalSince1970) }
     }
 
-    /// Reads the tail of the main transcript and takes the last main-thread request's input size.
-    static func context(of url: URL) -> ContextInfo {
-        guard let h = try? FileHandle(forReadingFrom: url) else { return ContextInfo() }
+    /// The context of a session, from its main transcript. A transcript that hasn't changed since the
+    /// last scan isn't read again; the limit is looked up each time, as it can change in the settings.
+    private static func cachedContext(of url: URL) -> ContextInfo {
+        guard let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let mtime = v.contentModificationDate, let size = v.fileSize else { return ContextInfo() }
+        if let c = contexts[url.path], c.mtime == mtime, c.size == size { return c.last?.info ?? ContextInfo() }
+        do {
+            let last = try lastRequest(in: url)
+            contexts[url.path] = (mtime, size, last)
+            return last?.info ?? ContextInfo()
+        } catch { return ContextInfo() }   // couldn't read it: try again next time
+    }
+
+    static func context(of url: URL) -> ContextInfo { (try? lastRequest(in: url))?.info ?? ContextInfo() }
+
+    /// What a main-thread request logged about the context.
+    private struct ContextRequest {
+        let tokens: Int, model: String, cacheTTL: TimeInterval
+        var info: ContextInfo { ContextInfo(tokens: tokens, limit: contextLimit(for: model), model: prettyModel(model), cacheTTL: cacheTTL) }
+    }
+
+    /// The last main-thread request in a transcript, looked for from its end: in the last 64 KB, where it
+    /// nearly always is, then in the last 1 MB. nil when there is none. Works on bytes, so
+    /// a tail that starts in the middle of a character is no problem.
+    private static func lastRequest(in url: URL) throws -> ContextRequest? {
+        let h = try FileHandle(forReadingFrom: url)
         defer { try? h.close() }
-        let size = (try? h.seekToEnd()) ?? 0
-        try? h.seek(toOffset: size > 1_000_000 ? size - 1_000_000 : 0)
-        guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8) else { return ContextInfo() }
-        for line in text.split(separator: "\n").reversed() where line.contains("\"type\":\"assistant\"") {
-            guard !line.contains("\"isSidechain\":true"),
-                  let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                  let msg = o["message"] as? [String: Any], let u = msg["usage"] as? [String: Any],
-                  let model = msg["model"] as? String, model != "<synthetic>" else { continue }
-            func n(_ k: String) -> Int { (u[k] as? NSNumber)?.intValue ?? 0 }
-            let cc = u["cache_creation"] as? [String: Any]
-            let oneHour = ((cc?["ephemeral_1h_input_tokens"] as? NSNumber)?.intValue ?? 0) > 0
-            return ContextInfo(tokens: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"),
-                               limit: contextLimit(for: model), model: prettyModel(model),
-                               cacheTTL: oneHour ? 3600 : 300)
+        let size = try h.seekToEnd()
+        let assistant = Data("\"type\":\"assistant\"".utf8), sidechain = Data("\"isSidechain\":true".utf8)
+        for tail in [UInt64(64_000), 1_000_000] {
+            try h.seek(toOffset: size > tail ? size - tail : 0)
+            let data = try h.readToEnd() ?? Data()
+            for line in data.split(separator: 0x0A).reversed() where line.range(of: assistant) != nil && line.range(of: sidechain) == nil {
+                guard let o = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                      let msg = o["message"] as? [String: Any], let u = msg["usage"] as? [String: Any],
+                      let model = msg["model"] as? String, model != "<synthetic>" else { continue }
+                func n(_ k: String) -> Int { (u[k] as? NSNumber)?.intValue ?? 0 }
+                let cc = u["cache_creation"] as? [String: Any]
+                let oneHour = ((cc?["ephemeral_1h_input_tokens"] as? NSNumber)?.intValue ?? 0) > 0
+                return ContextRequest(tokens: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"),
+                                      model: model, cacheTTL: oneHour ? 3600 : 300)
+            }
+            if size <= tail { break }
         }
-        return ContextInfo()
+        return nil
     }
 
     /// What a subagent's transcript adds up to so far. A running one grows all the time, so each scan
