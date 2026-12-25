@@ -2434,6 +2434,12 @@ func shortForecast(_ item: LimitItem) -> (String, Bool)? {
     return (L("runs out %@", hit.shownWithWeekday), true)
 }
 
+/// Just when a limit runs out, for where `shortForecast` doesn't fit. nil: it lasts, or no forecast.
+func forecastTime(_ item: LimitItem) -> String? {
+    guard let hit = limitHit(item), hit != .distantFuture else { return nil }
+    return item.kind == "session" ? hit.shown() : hit.shownWithWeekday
+}
+
 func forecast(_ item: LimitItem) -> String? {
     guard let hit = limitHit(item) else { return nil }
     if hit == .distantFuture { return L("At this pace you'll last until the reset") }
@@ -3089,7 +3095,10 @@ struct DeskLimits: View {
                 HStack(alignment: .top, spacing: 8) {
                     // the daily budget only where the card is wide enough (medium and large)
                     ForEach(rings) { DeskRing(item: $0, showForecast: store.error == nil, showBudget: store.deskSize.width >= 400) }
-                }.opacity(store.error == nil ? 1 : 0.45)
+                }
+                // its full height: scalable text gives way, and the memory chart used to squeeze it to 6.5 pt
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(store.error == nil ? 1 : 0.45)
                 if let e = store.error {
                     Label(e, systemImage: "exclamationmark.triangle.fill").labelStyle(TightLabel())
                         .font(.system(size: 10)).lineLimit(3).fixedSize(horizontal: false, vertical: true).opacity(0.8)
@@ -3121,17 +3130,30 @@ struct DeskRing: View {
             Text(item.label).font(.system(size: 11, weight: .semibold)).lineLimit(1)
             VStack(spacing: 1) {
                 Text(resetText(item.resetsAt)).font(.system(size: 10)).opacity(0.65)
-                if showForecast, let (text, short) = shortForecast(item) {
-                    Label(text, systemImage: short ? "exclamationmark.triangle.fill" : "checkmark")
-                        .font(.system(size: 10, weight: short ? .semibold : .regular))
-                        .foregroundStyle(short ? AnyShapeStyle(usageColor(90)) : AnyShapeStyle(Color.white.opacity(0.65)))
-                        .labelStyle(TightLabel())
-                }
+                if showForecast, let (text, short) = shortForecast(item) { forecastLine(text, short: short) }
                 if showForecast, showBudget, let b = dailyBudget(item) { BudgetLine(budget: b, size: 10, muted: .white.opacity(0.65), short: true) }
             }
-            .lineLimit(1).minimumScaleFactor(0.65)   // "runs out Mon 10:08 AM"
+            .lineLimit(1).minimumScaleFactor(0.65)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// The forecast in the room the ring has: a little smaller when it's tight ("runs out Mon 10:08 AM"),
+    /// then without the words, as the warning sign already says it ("Mon 10:08 AM").
+    func forecastLine(_ text: String, short: Bool) -> some View {
+        func line(_ t: String, _ size: CGFloat) -> some View {
+            Label(t, systemImage: short ? "exclamationmark.triangle.fill" : "checkmark")
+                .font(.system(size: size, weight: short ? .semibold : .regular))
+                .labelStyle(TightLabel())
+        }
+        return ViewThatFits(in: .horizontal) {
+            line(text, 10)
+            line(text, 9)
+            line(short ? forecastTime(item) ?? text : text, 10)
+        }
+        .foregroundStyle(short ? AnyShapeStyle(usageColor(90)) : AnyShapeStyle(Color.white.opacity(0.65)))
+        .help(text)
+        .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
 }
 
