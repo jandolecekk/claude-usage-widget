@@ -3171,7 +3171,7 @@ struct DeskSessions: View {
 
     var body: some View {
         let busy = list.filter { $0.status != "idle" }.count
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {   // 8: the small card fits two sessions also when one is highlighted
             DeskHeader(symbol: "terminal.fill", tint: Color(red: 0.35, green: 0.9, blue: 0.5), title: L("Sessions"),
                        badge: list.isEmpty ? nil : L("active %d/%d", busy, list.count),
                        badgeTint: busy > 0 ? Color(red: 0.35, green: 0.9, blue: 0.5) : .white)
