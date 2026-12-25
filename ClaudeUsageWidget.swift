@@ -4122,7 +4122,8 @@ struct CardBackground: ViewModifier {
     }
 }
 
-/// The card's background with white text on top: Liquid Glass on macOS 26; before it (macOS 15) a
+/// The card's background with white text on top: Liquid Glass on macOS 26 (dark, as its window always
+/// has the dark appearance); before it (macOS 15) a
 /// dark translucent material with a thin light edge, which keeps the white text readable on any
 /// wallpaper.
 struct GlassCard: ViewModifier {
@@ -4648,6 +4649,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             host.sizingOptions = []
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 270, height: 260), styleMask: [.borderless], backing: .buffered, defer: false)
             w.contentView = host
+            w.appearance = NSAppearance(named: .darkAqua)   // white text: in light mode the glass would be white too
             w.isOpaque = false
             w.backgroundColor = .clear
             w.hasShadow = false
@@ -4688,6 +4690,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         host = NSHostingView(rootView: WidgetView(store: store))
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 344, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
+        window.appearance = NSAppearance(named: .darkAqua)   // white text, see syncDesktopCard
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
