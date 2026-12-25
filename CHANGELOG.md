@@ -2,6 +2,18 @@
 
 The version lives in `appVersion` at the top of `ClaudeUsageWidget.swift`; `build.sh` copies it into the app. Releases are tagged `vX.Y.Z` on GitHub, and the widget checks once a day whether a newer one is out.
 
+## 1.9.6 — 2026-12-25
+
+### Fixed
+- **The desktop card is readable in light mode.** On macOS 26 with the light appearance the glass turned white under the card's white text. The card now always uses dark glass, on any wallpaper (#58); so does the `--desktop` panel.
+- **Readable text under the rings on the medium desktop card.** The memory chart squeezed the reset, forecast and budget lines to about 6.5 pt in every language. They are back at their normal size, or a little smaller where the text is long.
+- **A forecast is no longer cut off** on the desktop card, e.g. in Spanish with 12-hour times. When *runs out Mon 9:14 PM* doesn't fit even a little smaller, the card shows the warning sign and *Mon 9:14 PM*; the tooltip and VoiceOver have the whole sentence.
+- The small desktop card shows two sessions also when one of them is highlighted, instead of one and an empty space.
+- A subagent's number of tool calls could be a few short: log lines with certain special characters were skipped.
+
+### Changed
+- **Less work while subagents run.** The widget read a running subagent's whole log again every 10 seconds, and long ones reach tens of MB. It now reads only what was added since the last look.
+
 ## 1.9.5 — 2026-12-24
 
 ### Fixed
